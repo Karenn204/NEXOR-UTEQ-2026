@@ -3,14 +3,9 @@ import { Layout, Menu, Button, Typography, Avatar, Divider } from 'antd';
 import {
   DashboardOutlined,
   UserOutlined,
-  SettingOutlined,
-  FileTextOutlined,
-  BarChartOutlined,
-  TeamOutlined,
+  FolderFilled,
   CloseOutlined,
-  RightOutlined,
-  NotificationFilled,
-  FolderFilled
+  RightOutlined
 } from '@ant-design/icons';
 import useAuth from '../../contexts/useAuth';
 import { useNavigate } from 'react-router-dom';

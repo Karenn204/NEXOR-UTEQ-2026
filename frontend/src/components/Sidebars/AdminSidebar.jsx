@@ -43,8 +43,8 @@ const AdminSidebar = ({
     {
       key: '2',
       icon: <FolderOutlined />,
-      label: 'Portafolios',
-      path: '/dashboard/admin/portfolios'
+      label: 'Programas',
+      path: '/dashboard/admin/programs'
     }
   ];
 

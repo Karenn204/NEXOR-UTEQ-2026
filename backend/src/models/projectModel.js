@@ -8,11 +8,19 @@ const getAllProjectsWithPagination = async (page = 1, limit = 10, filters = {}, 
 
     let whereClause = 'WHERE 1=1';
     let queryParams = [];
-
+// NEW: Si es Administrador, solo mostrar proyectos que administra o en los que participa
     if (userRole === 'Administrador') {
-        whereClause += ' AND p.id_administrador = ?';
-        queryParams.push(userId);
-    }
+    whereClause += ` AND (
+        p.id IN (
+            SELECT id_proyecto 
+            FROM proyecto_usuarios 
+            WHERE id_usuario = ?
+        )
+        OR p.id_administrador = ?
+    )`;
+    queryParams.push(userId, userId);
+}
+
     if (filters.search) {
         whereClause += ' AND (p.nombre LIKE ? OR p.descripcion LIKE ?)';
         const searchTerm = `%${filters.search}%`;
@@ -92,11 +100,20 @@ const getAllProjectsWithPagination = async (page = 1, limit = 10, filters = {}, 
 const getProjectById = async (id, userId = null, userRole = null) => {
     let whereClause = 'WHERE p.id = ?';
     let queryParams = [id];
-
+// NEW: Si es Administrador, solo puede acceder a proyectos que administra o en los que participa
     if (userRole === 'Administrador') {
-        whereClause += ' AND p.id_administrador = ?';
-        queryParams.push(userId);
-    }
+    whereClause += `
+        AND (
+            p.id_administrador = ? 
+            OR p.id IN (
+                SELECT id_proyecto 
+                FROM proyecto_usuarios 
+                WHERE id_usuario = ?
+            )
+        )
+    `;
+    queryParams.push(userId, userId);
+}
 
     const query = `
         SELECT p.id, p.nombre, p.descripcion, p.estatus, p.nivel_riesgo, p.fecha_creacion, 
@@ -194,13 +211,14 @@ const deleteProject = async (id, userId = null, userRole = null) => {
 const checkProgramOwnership = async (programId, userId, userRole) => {
     if (userRole === 'Superadministrador') return true;
 
+    // Comprobar si el usuario es administrador del portafolio o del programa
     const query = `
-        SELECT pr.id FROM Programas pr
-        JOIN Portafolios p ON pr.id_portafolio = p.id
-        WHERE pr.id = ? AND p.id_administrador = ?
+        SELECT pr.id 
+        FROM programas pr
+        JOIN portafolios p ON pr.id_portafolio = p.id
+        WHERE pr.id = ? AND (pr.id_administrador = ? OR p.id_administrador = ?)
     `;
-
-    const result = await executeQuery(query, [programId, userId]);
+    const result = await executeQuery(query, [programId, userId, userId]);
     return result.length > 0;
 };
 

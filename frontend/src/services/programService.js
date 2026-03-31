@@ -100,6 +100,28 @@ const programService = {
       const message = error.response?.data?.message || error.message || 'Error al eliminar programa';
       throw new Error(message);
     }
+  },
+
+    // NEW: Obtener programas por ID de usuario
+  getProgramsByUserId: async (userId) => {
+    try {
+      const response = await api.get(`/programs/user/${userId}`);
+      return response.data;
+    } catch (error) {
+      const message = error.response?.data?.message || error.message || 'Error al obtener programas del usuario';
+      throw new Error(message);
+    }
+  },
+
+  // NEW: Obtener programas del usuario autenticado
+  getMyPrograms: async () => {
+    try {
+      const response = await api.get('/programs/my-programs');
+      return response.data;
+    } catch (error) {
+      const message = error.response?.data?.message || error.message || 'Error al obtener tus programas';
+      throw new Error(message);
+    }
   }
 };
 

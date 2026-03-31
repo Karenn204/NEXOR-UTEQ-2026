@@ -17,20 +17,24 @@ const getGeneralSummary = async (userId) => {
     `,
     projects: `
       SELECT COUNT(*) as total 
-      FROM Proyectos 
-      WHERE id_administrador = ?
+      FROM Proyectos p
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
     `,
     tasks: `
       SELECT COUNT(*) as total 
       FROM Tareas t
       JOIN Proyectos p ON t.id_proyecto = p.id
-      WHERE p.id_administrador = ?
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
     `,
     collaborators: `
       SELECT COUNT(DISTINCT pu.id_usuario) as total
       FROM Proyecto_Usuarios pu
       JOIN Proyectos p ON pu.id_proyecto = p.id
-      WHERE p.id_administrador = ?
+      WHERE pu.id_proyecto IN ( -- NEW
+        SELECT id_proyecto FROM Proyecto_Usuarios WHERE id_usuario = ? -- NEW
+      )
     `
   };
 
@@ -54,10 +58,11 @@ const getGeneralSummary = async (userId) => {
 // Distribución de estados de proyectos
 const getProjectsStatusDistribution = async (userId) => {
   const query = `
-    SELECT estatus, COUNT(*) as cantidad
-    FROM Proyectos
-    WHERE id_administrador = ?
-    GROUP BY estatus
+    SELECT p.estatus, COUNT(*) as cantidad
+    FROM Proyectos p
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
+    GROUP BY p.estatus
   `;
   return await executeQuery(query, [userId]);
 };
@@ -65,10 +70,11 @@ const getProjectsStatusDistribution = async (userId) => {
 // Distribución de riesgo de proyectos
 const getProjectsRiskDistribution = async (userId) => {
   const query = `
-    SELECT nivel_riesgo, COUNT(*) as cantidad
-    FROM Proyectos
-    WHERE id_administrador = ?
-    GROUP BY nivel_riesgo
+    SELECT p.nivel_riesgo, COUNT(*) as cantidad
+    FROM Proyectos p
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
+    GROUP BY p.nivel_riesgo
   `;
   return await executeQuery(query, [userId]);
 };
@@ -82,7 +88,8 @@ const getProjectsByPortfolio = async (userId) => {
     FROM Portafolios port
     LEFT JOIN Programas prog ON port.id = prog.id_portafolio
     LEFT JOIN Proyectos p ON prog.id = p.id_programa
-    WHERE port.id_administrador = ?
+    LEFT JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
     GROUP BY port.id, port.nombre
     ORDER BY cantidad_proyectos DESC
   `;
@@ -95,7 +102,8 @@ const getTasksStatusDistribution = async (userId, projectId = null) => {
     SELECT t.estatus, COUNT(*) as cantidad
     FROM Tareas t
     JOIN Proyectos p ON t.id_proyecto = p.id
-    WHERE p.id_administrador = ?
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
   `;
   
   const params = [userId];
@@ -116,7 +124,8 @@ const getTasksPriorityDistribution = async (userId) => {
     SELECT t.nivel_prioridad, COUNT(*) as cantidad
     FROM Tareas t
     JOIN Proyectos p ON t.id_proyecto = p.id
-    WHERE p.id_administrador = ?
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
     GROUP BY t.nivel_prioridad
   `;
   return await executeQuery(query, [userId]);
@@ -133,7 +142,8 @@ const getProjectsWithPendingTasks = async (userId) => {
       p.nivel_riesgo as riesgo_proyecto
     FROM Proyectos p
     LEFT JOIN Tareas t ON p.id = t.id_proyecto
-    WHERE p.id_administrador = ?
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
     GROUP BY p.id, p.nombre, p.nivel_riesgo
     HAVING tareas_pendientes > 0 OR tareas_riesgo_alto > 0
     ORDER BY tareas_pendientes DESC, tareas_riesgo_alto DESC
@@ -154,9 +164,10 @@ const getPendingDocuments = async (userId) => {
       COUNT(CASE WHEN fd.firmado = true THEN 1 END) as firmados
     FROM Documentos d
     JOIN Proyectos p ON d.id_proyecto = p.id
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
     JOIN Documento_Versiones dv ON d.id = dv.id_documento
     JOIN Firmantes_Documento fd ON dv.id = fd.id_documento_version
-    WHERE p.id_administrador = ? 
+    WHERE pu.id_usuario = ? -- NEW
       AND dv.estatus = 'Pendiente'
     GROUP BY d.id, dv.id
     ORDER BY dv.fecha_subida DESC
@@ -188,9 +199,10 @@ const getScheduledMeetings = async (userId, period) => {
       COUNT(rp.id_usuario) as total_participantes
     FROM Reuniones r
     LEFT JOIN Proyectos p ON r.id_proyecto = p.id
+    LEFT JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
     LEFT JOIN Tipos_Reunion tr ON r.id_tipo_reunion = tr.id
     LEFT JOIN Reunion_Participantes rp ON r.id = rp.id_reunion
-    WHERE (r.id_creador = ? OR p.id_administrador = ?)
+    WHERE (r.id_creador = ? OR pu.id_usuario = ?) -- NEW
       AND r.estatus = 'Agendada'
       ${dateCondition}
     GROUP BY r.id
@@ -206,15 +218,17 @@ const getKPIsByPeriod = async (userId, days) => {
   const queries = {
     newProjects: `
       SELECT COUNT(*) as total
-      FROM Proyectos
-      WHERE id_administrador = ?
-        AND fecha_creacion >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+      FROM Proyectos p
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
+        AND p.fecha_creacion >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
     `,
     completedTasks: `
       SELECT COUNT(*) as total
       FROM Tareas t
       JOIN Proyectos p ON t.id_proyecto = p.id
-      WHERE p.id_administrador = ?
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
         AND t.estatus = 'Completada'
         AND DATE(t.fecha_creacion) >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
     `,
@@ -223,7 +237,8 @@ const getKPIsByPeriod = async (userId, days) => {
       FROM Documento_Versiones dv
       JOIN Documentos d ON dv.id_documento = d.id
       JOIN Proyectos p ON d.id_proyecto = p.id
-      WHERE p.id_administrador = ?
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
         AND dv.estatus = 'Firmado'
         AND dv.fecha_subida >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
     `

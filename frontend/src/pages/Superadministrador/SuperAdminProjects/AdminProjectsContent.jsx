@@ -516,7 +516,7 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                 footer={null}
                 className="portfolio-modal"
                 width={700}
-                destroyOnClose
+                destroyOnHidden
             >
                 <Form
                     form={form}

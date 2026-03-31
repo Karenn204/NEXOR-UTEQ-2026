@@ -8,16 +8,40 @@ const getAllProgramsWithPagination = async (page = 1, limit = 10, filters = {}, 
   let whereClause = 'WHERE 1=1';
   let queryParams = [];
 
+  // MODIFICAR SOLO ESTA PARTE PARA ADMINISTRADORES
   if (userRole === 'Administrador') {
-    whereClause += ' AND pr.id_administrador = ?';
-    queryParams.push(userId);
+    if (filters.portafolio) {
+      // Si hay filtro de portafolio, mostrar programas de ese portafolio donde el usuario tiene acceso
+      whereClause += ` AND pr.id_portafolio = ? AND pr.id IN (
+        SELECT DISTINCT p.id_programa 
+        FROM proyectos p 
+        INNER JOIN proyecto_usuarios pu ON pu.id_proyecto = p.id 
+        WHERE pu.id_usuario = ?
+      )`;
+      queryParams.push(filters.portafolio, userId);
+    } else {
+      // Si NO hay filtro de portafolio, mostrar programas donde el usuario:
+      // 1. Es administrador del programa, O
+      // 2. Tiene proyectos asignados
+      whereClause += ` AND (pr.id_administrador = ? OR pr.id IN (
+        SELECT DISTINCT p.id_programa 
+        FROM proyectos p 
+        INNER JOIN proyecto_usuarios pu ON pu.id_proyecto = p.id 
+        WHERE pu.id_usuario = ?
+      ))`;
+      queryParams.push(userId, userId);
+    }
   }
+
+  // Resto del código igual...
   if (filters.search) {
     whereClause += ' AND (pr.nombre LIKE ? OR pr.descripcion LIKE ?)';
     const searchTerm = `%${filters.search}%`;
     queryParams.push(searchTerm, searchTerm);
   }
-  if (filters.portafolio) {
+  
+  // Los demás filtros igual...
+  if (filters.portafolio && userRole !== 'Administrador') {
     whereClause += ' AND pr.id_portafolio = ?';
     queryParams.push(filters.portafolio);
   }
@@ -26,6 +50,7 @@ const getAllProgramsWithPagination = async (page = 1, limit = 10, filters = {}, 
     queryParams.push(filters.administrador);
   }
 
+  // Resto del código sin cambios...
   const validSortFields = ['fecha_creacion', 'nombre'];
   const validSortOrders = ['ASC', 'DESC'];
 

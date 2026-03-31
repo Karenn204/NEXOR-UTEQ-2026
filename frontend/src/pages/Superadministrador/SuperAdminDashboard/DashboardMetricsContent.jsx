@@ -68,8 +68,10 @@ const DashboardMetricsContent = () => {
         totalPortfolios: summaryRes.data?.portfolios || 0,
         totalPrograms: summaryRes.data?.programs || 0,
         totalProjects: summaryRes.data?.projects || 0,
-        totalTasks: summaryRes.data?.tasks || 0,
-        collaboratingUsers: summaryRes.data?.collaborators || 0
+        totalTasks: summaryRes.data?.tasks || 0,// Usarios colaborando en proyectos (asignados a al menos una tarea/proyecto)
+        collaboratingUsers: summaryRes.data?.collaborators || 0,
+        // NEW: Usuarios totales del sistema
+        totalUsers: summaryRes.data?.totalUsers || 0,
       });
       setLoadingSummary(false);
 
@@ -350,7 +352,7 @@ const DashboardMetricsContent = () => {
                 title="Total Tareas"
                 value={generalSummary?.totalTasks || 0}
                 prefix={<CheckCircleOutlined />}
-                valueStyle={{ color: '#722ed1' }}
+                valueStyle={{ color: "#722ed1" }}
               />
             </Spin>
           </Card>
@@ -360,10 +362,25 @@ const DashboardMetricsContent = () => {
           <Card className="metric-card">
             <Spin spinning={loadingSummary}>
               <Statistic
-                title="Usuarios Colaborando"
+                title="Usuarios en Proyectos"
                 value={generalSummary?.collaboratingUsers || 0}
                 prefix={<TeamOutlined />}
-                valueStyle={{ color: '#eb2f96' }}
+              />
+              <Text type="secondary" style={{ fontSize: 10 }}>
+                Usuarios asignados al menos a un proyecto
+              </Text>
+            </Spin>
+          </Card>
+        </Col>
+
+        <Col xs={24} sm={12} md={8} lg={8}>
+          <Card className="metric-card">
+            <Spin spinning={loadingSummary}>
+              <Statistic
+                title="Usuarios Registrados"
+                value={generalSummary?.totalUsers || 0}
+                prefix={<TeamOutlined />}
+                valueStyle={{ color: "#eb2f96" }}
               />
             </Spin>
           </Card>

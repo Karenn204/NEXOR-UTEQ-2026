@@ -8,15 +8,20 @@ const getGeneralSummary = async () => {
     programs: `SELECT COUNT(*) as total FROM Programas`,
     projects: `SELECT COUNT(*) as total FROM Proyectos`,
     tasks: `SELECT COUNT(*) as total FROM Tareas`,
-    collaborators: `SELECT COUNT(DISTINCT id_usuario) as total FROM Proyecto_Usuarios`
+    // Usuarios que participan en proyectos (tabla relacional)
+    collaborators: `SELECT COUNT(DISTINCT id_usuario) as total FROM Proyecto_Usuarios`,
+
+    // NEW: Total de usuarios registrados en el sistema (tabla principal)
+    users: `SELECT COUNT(*) as total FROM Usuarios`
   };
 
-  const [portfolios, programs, projects, tasks, collaborators] = await Promise.all([
+  const [portfolios, programs, projects, tasks, collaborators, users] = await Promise.all([
     executeQuery(queries.portfolios),
     executeQuery(queries.programs),
     executeQuery(queries.projects),
     executeQuery(queries.tasks),
-    executeQuery(queries.collaborators)
+    executeQuery(queries.collaborators),
+     executeQuery(queries.users) // NEW
   ]);
 
   return {
@@ -24,7 +29,10 @@ const getGeneralSummary = async () => {
     programs: programs[0].total,
     projects: projects[0].total,
     tasks: tasks[0].total,
-    collaborators: collaborators[0].total
+    // Usuarios asignados a proyectos
+    collaborators: collaborators[0].total,
+    // NEW: Usuarios totales del sistema
+    totalUsers: users[0].total
   };
 };
 

@@ -12,6 +12,7 @@ const {
 const { getAllRoles } = require('../models/roleModel');
 const { hashPassword } = require('../utils/passwordHash');
 const { AppError } = require('../utils/errorHandler');
+//const { isValidUteqEmail } = require('../middlewares/validationMiddleware'); // NEW: Importar validación DESCOMENTAR
 
 const isSuperadmin = (user) => user.nombre_rol === 'Superadministrador';
 
@@ -82,6 +83,10 @@ const createUser = async (req, res, next) => {
   try {
     const { nombre, apellido, email, password, telefono, id_rol, activo = true } = req.body;
 
+        // NEW: Validación de correo institucional UTEQ DESCOMENTAR
+   /* if (!email || !isValidUteqEmail(email)) {
+      return next(new AppError('Solo se permiten correos institucionales @uteq.edu.mx', 400));
+    }*/
     // Verificar si el email ya existe
     const emailExists = await checkEmailExistsExcluding(email);
     if (emailExists) {

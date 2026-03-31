@@ -23,6 +23,7 @@ import {
 import './DashboardMetricsContent.css';
 import dashboardService from '../../../services/dashboardService';
 import useAuth from '../../../contexts/useAuth';
+import programService from '../../../services/programService';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -67,21 +68,32 @@ const DashboardMetricsContent = () => {
   }, [authLoading, isAuthenticated, user]);
 
   // Función para cargar todos los datos del dashboard
-  const loadDashboardData = async () => {
-    setLoadingSummary(true);
-    setLoadingCharts(true);
-    setLoadingTables(true);
+const loadDashboardData = async () => {
+  setLoadingSummary(true);
+  setLoadingCharts(true);
+  setLoadingTables(true);
+  try {
+    // 1. Resumen general
+    const summaryRes = await dashboardService.getGeneralSummary();
+    const summary = summaryRes.data || {};
+
+    // 2. Obtener programas del usuario (usando limit=100 que es el máximo)
+    let totalPrograms = 0;
     try {
-      // 1. Resumen general
-      const summaryRes = await dashboardService.getGeneralSummary();
-      setGeneralSummary({
-        totalPortfolios: summaryRes.data?.portfolios || 0,
-        totalPrograms: summaryRes.data?.programs || 0,
-        totalProjects: summaryRes.data?.projects || 0,
-        totalTasks: summaryRes.data?.tasks || 0,
-        collaboratingUsers: summaryRes.data?.collaborators || 0
-      });
-      setLoadingSummary(false);
+      const programsRes = await programService.getPrograms(1, 100); // limit 100, no 1000
+      totalPrograms = programsRes.pagination?.totalItems || 0;
+    } catch (error) {
+      totalPrograms = Number(summary.programs) || 0;
+    }
+
+    // 3. Setear con todos los datos
+    setGeneralSummary({
+      totalPrograms: totalPrograms,
+      totalProjects: Number(summary.projects) || 0,
+      totalTasks: Number(summary.tasks) || 0,
+      collaboratingUsers: Number(summary.collaborators) || 0
+    });
+    setLoadingSummary(false);
 
       // 2. Gráficos principales
       const [
@@ -318,19 +330,6 @@ const DashboardMetricsContent = () => {
 
       {/* Resumen General */}
       <Row gutter={[16, 16]} className="summary-section">
-        <Col xs={24} sm={12} md={8} lg={4}>
-          <Card className="metric-card">
-            <Spin spinning={loadingSummary}>
-              <Statistic
-                title="Total Portafolios"
-                value={generalSummary?.totalPortfolios || 0}
-                prefix={<ProjectOutlined />}
-                valueStyle={{ color: '#1890ff' }}
-              />
-            </Spin>
-          </Card>
-        </Col>
-
         <Col xs={24} sm={12} md={8} lg={4}>
           <Card className="metric-card">
             <Spin spinning={loadingSummary}>
