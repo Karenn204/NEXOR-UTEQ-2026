@@ -8,15 +8,17 @@ const getGeneralSummary = async () => {
     programs: `SELECT COUNT(*) as total FROM Programas`,
     projects: `SELECT COUNT(*) as total FROM Proyectos`,
     tasks: `SELECT COUNT(*) as total FROM Tareas`,
-    collaborators: `SELECT COUNT(DISTINCT id_usuario) as total FROM Proyecto_Usuarios`
+    collaborators: `SELECT COUNT(DISTINCT id_usuario) as total FROM Proyecto_Usuarios`,
+    users: `SELECT COUNT(*) as total FROM Usuarios`
   };
 
-  const [portfolios, programs, projects, tasks, collaborators] = await Promise.all([
+  const [portfolios, programs, projects, tasks, collaborators, users] = await Promise.all([
     executeQuery(queries.portfolios),
     executeQuery(queries.programs),
     executeQuery(queries.projects),
     executeQuery(queries.tasks),
-    executeQuery(queries.collaborators)
+    executeQuery(queries.collaborators),
+    executeQuery(queries.users)
   ]);
 
   return {
@@ -24,21 +26,27 @@ const getGeneralSummary = async () => {
     programs: programs[0].total,
     projects: projects[0].total,
     tasks: tasks[0].total,
-    collaborators: collaborators[0].total
+    collaborators: collaborators[0].total,
+    totalUsers: users[0].total
   };
 };
 
-// Distribución de estados de proyectos (global)
+// Distribución de estados de proyectos
 const getProjectsStatusDistribution = async () => {
   const query = `
-    SELECT estatus, COUNT(*) as cantidad
-    FROM Proyectos
-    GROUP BY estatus
+    SELECT e.estatus, COUNT(p.id) AS cantidad
+FROM (
+    SELECT 'Activo' AS estatus
+    UNION ALL SELECT 'Finalizado'
+    UNION ALL SELECT 'Cancelado'
+) e
+LEFT JOIN proyectos p ON p.estatus = e.estatus
+GROUP BY e.estatus;
   `;
   return await executeQuery(query);
 };
 
-// Distribución de riesgo de proyectos (global)
+// Distribución de riesgo de proyectos
 const getProjectsRiskDistribution = async () => {
   const query = `
     SELECT nivel_riesgo, COUNT(*) as cantidad
@@ -48,22 +56,30 @@ const getProjectsRiskDistribution = async () => {
   return await executeQuery(query);
 };
 
-// Proyectos por portafolio (global)
+// Proyectos por portafolio
 const getProjectsByPortfolio = async () => {
   const query = `
     SELECT 
-      port.nombre as portafolio,
-      COUNT(p.id) as cantidad_proyectos
-    FROM Portafolios port
-    LEFT JOIN Programas prog ON port.id = prog.id_portafolio
-    LEFT JOIN Proyectos p ON prog.id = p.id_programa
-    GROUP BY port.id, port.nombre
-    ORDER BY cantidad_proyectos DESC
+      port.id,
+      port.nombre AS portafolio,
+      port.estatus AS estado_portafolio,
+      COUNT(DISTINCT p.id) AS total_proyectos,
+      COUNT(DISTINCT t.id) AS total_tareas,
+      SUM(CASE WHEN t.estatus = 'Completada' THEN 1 ELSE 0 END) AS tareas_completadas,
+      SUM(CASE WHEN t.estatus = 'En Proceso' THEN 1 ELSE 0 END) AS tareas_en_proceso,
+      SUM(CASE WHEN t.estatus = 'Pendiente' THEN 1 ELSE 0 END) AS tareas_pendientes
+    FROM portafolios port
+    LEFT JOIN programas prog ON port.id = prog.id_portafolio
+    LEFT JOIN proyectos p ON prog.id = p.id_programa
+    LEFT JOIN tareas t ON p.id = t.id_proyecto
+    WHERE port.estatus = 'Activo'
+    GROUP BY port.id, port.nombre, port.estatus
+    ORDER BY total_proyectos DESC
   `;
   return await executeQuery(query);
 };
 
-// Distribución de estados de tareas (global)
+// Distribución de estados de tareas
 const getTasksStatusDistribution = async () => {
   const query = `
     SELECT estatus, COUNT(*) as cantidad
@@ -73,7 +89,7 @@ const getTasksStatusDistribution = async () => {
   return await executeQuery(query);
 };
 
-// Distribución de prioridad de tareas (global)
+// Distribución de prioridad de tareas
 const getTasksPriorityDistribution = async () => {
   const query = `
     SELECT nivel_prioridad, COUNT(*) as cantidad
@@ -83,7 +99,7 @@ const getTasksPriorityDistribution = async () => {
   return await executeQuery(query);
 };
 
-// Proyectos con tareas pendientes (global)
+// Proyectos con tareas pendientes
 const getProjectsWithPendingTasks = async () => {
   const query = `
     SELECT 
@@ -91,10 +107,15 @@ const getProjectsWithPendingTasks = async () => {
       p.nombre as proyecto,
       COUNT(CASE WHEN t.estatus = 'Pendiente' THEN 1 END) as tareas_pendientes,
       COUNT(CASE WHEN t.nivel_riesgo = 'Alto' THEN 1 END) as tareas_riesgo_alto,
-      p.nivel_riesgo as riesgo_proyecto
+      CASE
+        WHEN SUM(CASE WHEN t.nivel_riesgo = 'Alto' THEN 1 ELSE 0 END) > 0 THEN 'Alto'
+        WHEN SUM(CASE WHEN t.nivel_riesgo = 'Medio' THEN 1 ELSE 0 END) > 0 THEN 'Medio'
+        WHEN SUM(CASE WHEN t.nivel_riesgo = 'Bajo' THEN 1 ELSE 0 END) > 0 THEN 'Bajo'
+        ELSE 'Nulo'
+      END AS riesgo_proyecto_calculado
     FROM Proyectos p
     LEFT JOIN Tareas t ON p.id = t.id_proyecto
-    GROUP BY p.id, p.nombre, p.nivel_riesgo
+    GROUP BY p.id, p.nombre
     HAVING tareas_pendientes > 0 OR tareas_riesgo_alto > 0
     ORDER BY tareas_pendientes DESC, tareas_riesgo_alto DESC
     LIMIT 10
@@ -102,7 +123,7 @@ const getProjectsWithPendingTasks = async () => {
   return await executeQuery(query);
 };
 
-// Documentos pendientes de firma (global)
+// Documentos pendientes de firma
 const getPendingDocuments = async () => {
   const query = `
     SELECT 
@@ -124,7 +145,7 @@ const getPendingDocuments = async () => {
   return await executeQuery(query);
 };
 
-// Reuniones agendadas (global)
+// Reuniones agendadas
 const getScheduledMeetings = async (period) => {
   let dateCondition = '';
   if (period === 'today') {
@@ -156,10 +177,10 @@ const getScheduledMeetings = async (period) => {
   return await executeQuery(query);
 };
 
-// KPIs por período (global)
+// KPIs por período
 const getKPIsByPeriod = async (days) => {
   const queries = {
-    newProjects: `
+        newProjects: `
       SELECT COUNT(*) as total
       FROM Proyectos
       WHERE fecha_creacion >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
@@ -172,9 +193,15 @@ const getKPIsByPeriod = async (days) => {
     `,
     signedDocuments: `
       SELECT COUNT(*) as total
-      FROM Documento_Versiones dv
+      FROM documento_versiones dv
       WHERE dv.estatus = 'Firmado'
-        AND dv.fecha_subida >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+      AND dv.id IN (
+        SELECT fd.id_documento_version
+        FROM firmantes_documento fd
+        WHERE fd.firmado = 1
+        GROUP BY fd.id_documento_version
+        HAVING MAX(fd.fecha_firma) >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+      )
     `
   };
 
@@ -192,6 +219,33 @@ const getKPIsByPeriod = async (days) => {
   };
 };
 
+// NEW: Progreso de proyectos (ubicada FUERA de getKPIsByPeriod)
+const getProjectsProgress = async () => {
+  const query = `
+SELECT 
+    p.id,
+    p.nombre AS proyecto,
+    port.nombre AS portafolio,
+    prog.nombre AS programa,
+    COUNT(t.id) AS total_tareas,
+    SUM(CASE WHEN t.estatus = 'Completada' THEN 1 ELSE 0 END) AS tareas_completadas,
+    SUM(CASE WHEN t.estatus = 'En Proceso' THEN 1 ELSE 0 END) AS tareas_en_proceso,
+    SUM(CASE WHEN t.estatus = 'Pendiente' THEN 1 ELSE 0 END) AS tareas_pendientes
+FROM proyectos p
+LEFT JOIN programas prog ON p.id_programa = prog.id
+LEFT JOIN portafolios port ON prog.id_portafolio = port.id
+LEFT JOIN tareas t ON p.id = t.id_proyecto
+WHERE p.estatus = 'Activo'
+GROUP BY 
+    p.id, 
+    p.nombre, 
+    port.nombre, 
+    prog.nombre
+ORDER BY tareas_completadas DESC;
+  `;
+  return await executeQuery(query);
+};
+
 module.exports = {
   getGeneralSummary,
   getProjectsStatusDistribution,
@@ -202,5 +256,6 @@ module.exports = {
   getProjectsWithPendingTasks,
   getPendingDocuments,
   getScheduledMeetings,
-  getKPIsByPeriod
+  getKPIsByPeriod,
+  getProjectsProgress 
 };

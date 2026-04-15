@@ -1,47 +1,69 @@
 // File: backend/src/models/projectModel.js
-const { executeQuery } = require('../config/database');
-const { getProjectUsers } = require('./projectUserRoleModel');
+const { executeQuery } = require("../config/database");
+const { getProjectUsers } = require("./projectUserRoleModel");
 
 // Obtener proyectos con paginación y filtros
-const getAllProjectsWithPagination = async (page = 1, limit = 10, filters = {}, sortBy = 'fecha_creacion', sortOrder = 'DESC', userId = null, userRole = null) => {
-    const offset = (page - 1) * limit;
+const getAllProjectsWithPagination = async (
+  page = 1,
+  limit = 10,
+  filters = {},
+  sortBy = "fecha_creacion",
+  sortOrder = "DESC",
+  userId = null,
+  userRole = null,
+) => {
+  const offset = (page - 1) * limit;
 
-    let whereClause = 'WHERE 1=1';
-    let queryParams = [];
+  let whereClause = "WHERE 1=1";
+  let queryParams = [];
 
-    if (userRole === 'Administrador') {
-        whereClause += ' AND p.id_administrador = ?';
-        queryParams.push(userId);
-    }
-    if (filters.search) {
-        whereClause += ' AND (p.nombre LIKE ? OR p.descripcion LIKE ?)';
-        const searchTerm = `%${filters.search}%`;
-        queryParams.push(searchTerm, searchTerm);
-    }
-    if (filters.programa) {
-        whereClause += ' AND p.id_programa = ?';
-        queryParams.push(filters.programa);
-    }
-    if (filters.administrador) {
-        whereClause += ' AND p.id_administrador = ?';
-        queryParams.push(filters.administrador);
-    }
-    if (filters.estatus) {
-        whereClause += ' AND p.estatus = ?';
-        queryParams.push(filters.estatus);
-    }
-    if (filters.nivel_riesgo) {
-        whereClause += ' AND p.nivel_riesgo = ?';
-        queryParams.push(filters.nivel_riesgo);
-    }
+  // NEW: Solo restringir proyectos para roles distintos a Admin y SuperAdmin
+  if (userRole !== "Administrador" && userRole !== "Superadministrador") {
+    whereClause += ` AND (
+            p.id IN (
+                SELECT id_proyecto 
+                FROM proyecto_usuarios 
+                WHERE id_usuario = ?
+            )
+            OR p.id_administrador = ?
+        )`;
+    queryParams.push(userId, userId);
+  }
 
-    const validSortFields = ['fecha_creacion', 'nombre', 'estatus', 'nivel_riesgo'];
-    const validSortOrders = ['ASC', 'DESC'];
+  if (filters.search) {
+    whereClause += " AND (p.nombre LIKE ? OR p.descripcion LIKE ?)";
+    const searchTerm = `%${filters.search}%`;
+    queryParams.push(searchTerm, searchTerm);
+  }
+  if (filters.programa) {
+    whereClause += " AND p.id_programa = ?";
+    queryParams.push(filters.programa);
+  }
+  if (filters.administrador) {
+    whereClause += " AND p.id_administrador = ?";
+    queryParams.push(filters.administrador);
+  }
+  if (filters.estatus) {
+    whereClause += " AND p.estatus = ?";
+    queryParams.push(filters.estatus);
+  }
+  if (filters.nivel_riesgo) {
+    whereClause += " AND p.nivel_riesgo = ?";
+    queryParams.push(filters.nivel_riesgo);
+  }
 
-    if (!validSortFields.includes(sortBy)) sortBy = 'fecha_creacion';
-    if (!validSortOrders.includes(sortOrder.toUpperCase())) sortOrder = 'DESC';
+  const validSortFields = [
+    "fecha_creacion",
+    "nombre",
+    "estatus",
+    "nivel_riesgo",
+  ];
+  const validSortOrders = ["ASC", "DESC"];
 
-    const query = `
+  if (!validSortFields.includes(sortBy)) sortBy = "fecha_creacion";
+  if (!validSortOrders.includes(sortOrder.toUpperCase())) sortOrder = "DESC";
+
+  const query = `
         SELECT p.id, p.nombre, p.descripcion, p.estatus, p.nivel_riesgo, p.fecha_creacion, 
                p.id_programa, p.id_administrador, p.id_tipo_proyecto, tp.nombre_tipo as tipo_proyecto,
                pr.nombre as programa_nombre,
@@ -58,7 +80,7 @@ const getAllProjectsWithPagination = async (page = 1, limit = 10, filters = {}, 
         LIMIT ? OFFSET ?
     `;
 
-    const countQuery = `
+  const countQuery = `
         SELECT COUNT(*) as total
         FROM Proyectos p
         LEFT JOIN Programas pr ON p.id_programa = pr.id
@@ -67,38 +89,39 @@ const getAllProjectsWithPagination = async (page = 1, limit = 10, filters = {}, 
         ${whereClause}
     `;
 
-    const [projects, countResult] = await Promise.all([
-        executeQuery(query, [...queryParams, limit, offset]),
-        executeQuery(countQuery, queryParams)
-    ]);
+  const [projects, countResult] = await Promise.all([
+    executeQuery(query, [...queryParams, limit, offset]),
+    executeQuery(countQuery, queryParams),
+  ]);
 
-    const projectsWithMembers = await Promise.all(
-        projects.map(async (project) => {
-            const miembros = await getProjectUsers(project.id);
-            return {
-                ...project,
-                miembros
-            };
-        })
-    );
+  const projectsWithMembers = await Promise.all(
+    projects.map(async (project) => {
+      const miembros = await getProjectUsers(project.id);
+      return {
+        ...project,
+        miembros,
+      };
+    }),
+  );
 
-    return {
-        projects: projectsWithMembers,
-        total: countResult[0].total
-    };
+  return {
+    projects: projectsWithMembers,
+    total: countResult[0].total,
+  };
 };
 
 // Obtener proyecto por ID
 const getProjectById = async (id, userId = null, userRole = null) => {
-    let whereClause = 'WHERE p.id = ?';
-    let queryParams = [id];
+  let whereClause = "WHERE p.id = ?";
+  let queryParams = [id];
 
-    if (userRole === 'Administrador') {
-        whereClause += ' AND p.id_administrador = ?';
-        queryParams.push(userId);
-    }
+  // NEW: Solo restringir si NO es administrador
+  if (userRole !== "Administrador" && userRole !== "Superadministrador" && userRole !== "Lider") {
+    whereClause += " AND p.id_administrador = ?";
+    queryParams.push(userId);
+  }
 
-    const query = `
+  const query = `
         SELECT p.id, p.nombre, p.descripcion, p.estatus, p.nivel_riesgo, p.fecha_creacion, 
                p.id_programa, p.id_administrador, p.id_tipo_proyecto, tp.nombre_tipo as tipo_proyecto,
                pr.nombre as programa_nombre,
@@ -113,102 +136,123 @@ const getProjectById = async (id, userId = null, userRole = null) => {
         ${whereClause}
     `;
 
-    const result = await executeQuery(query, queryParams);
-    return result[0] || null;
+  const result = await executeQuery(query, queryParams);
+  return result[0] || null;
 };
 
 // Crear proyecto
 const createProject = async (projectData) => {
-    const { nombre, descripcion, estatus = 'Activo', nivel_riesgo = 'Nulo', id_programa, id_administrador } = projectData;
+  const {
+    nombre,
+    descripcion,
+    estatus = "Activo",
+    nivel_riesgo = "Nulo",
+    id_programa,
+    id_administrador,
+  } = projectData;
 
-    // Obtener el tipo de proyecto del programa
-    const tipoQuery = `SELECT id_tipo_proyecto_programa FROM Programas WHERE id = ?`;
-    const tipoResult = await executeQuery(tipoQuery, [id_programa]);
-    if (!tipoResult.length || !tipoResult[0].id_tipo_proyecto_programa) {
-        throw new Error('El programa no tiene tipo de proyecto definido');
-    }
-    const id_tipo_proyecto = tipoResult[0].id_tipo_proyecto_programa;
+  // Obtener el tipo de proyecto del programa
+  const tipoQuery = `SELECT id_tipo_proyecto_programa FROM Programas WHERE id = ?`;
+  const tipoResult = await executeQuery(tipoQuery, [id_programa]);
+  if (!tipoResult.length || !tipoResult[0].id_tipo_proyecto_programa) {
+    throw new Error("El programa no tiene tipo de proyecto definido");
+  }
+  const id_tipo_proyecto = tipoResult[0].id_tipo_proyecto_programa;
 
-    const query = `
+  const query = `
         INSERT INTO Proyectos (nombre, descripcion, estatus, nivel_riesgo, id_programa, id_administrador, id_tipo_proyecto)
         VALUES (?, ?, ?, ?, ?, ?, ?)
     `;
-    return await executeQuery(query, [nombre, descripcion, estatus, nivel_riesgo, id_programa, id_administrador, id_tipo_proyecto]);
+  return await executeQuery(query, [
+    nombre,
+    descripcion,
+    estatus,
+    nivel_riesgo,
+    id_programa,
+    id_administrador,
+    id_tipo_proyecto,
+  ]);
 };
 
 // Actualizar proyecto
-const updateProject = async (id, updateData, userId = null, userRole = null) => {
-    const fields = [];
-    const values = [];
+const updateProject = async (
+  id,
+  updateData,
+  userId = null,
+  userRole = null,
+) => {
+  const fields = [];
+  const values = [];
 
-    Object.keys(updateData).forEach(key => {
-        if (updateData[key] !== undefined && key !== 'id') {
-            fields.push(`${key} = ?`);
-            values.push(updateData[key]);
-        }
-    });
-
-    if (fields.length === 0) {
-        throw new Error('No hay campos para actualizar');
+  Object.keys(updateData).forEach((key) => {
+    if (updateData[key] !== undefined && key !== "id") {
+      fields.push(`${key} = ?`);
+      values.push(updateData[key]);
     }
+  });
 
-    values.push(id);
+  if (fields.length === 0) {
+    throw new Error("No hay campos para actualizar");
+  }
 
-    let whereClause = 'WHERE id = ?';
+  values.push(id);
 
-    if (userRole === 'Administrador') {
-        whereClause += ' AND id_administrador = ?';
-        values.push(userId);
-    }
+  let whereClause = "WHERE id = ?";
 
-    const query = `
+  // NEW: Administradores pueden actualizar cualquier proyecto
+  if (userRole !== "Administrador" && userRole !== "Superadministrador") {
+    whereClause += " AND id_administrador = ?";
+    values.push(userId);
+  }
+
+  const query = `
         UPDATE Proyectos
-        SET ${fields.join(', ')}
+        SET ${fields.join(", ")}
         ${whereClause}
     `;
 
-    return await executeQuery(query, values);
+  return await executeQuery(query, values);
 };
-
 
 // Eliminar proyecto
 const deleteProject = async (id, userId = null, userRole = null) => {
-    let whereClause = 'WHERE id = ?';
-    let queryParams = [id];
+  let whereClause = "WHERE id = ?";
+  let queryParams = [id];
 
-    // Si es Administrador, solo puede eliminar sus propios proyectos
-    if (userRole === 'Administrador') {
-        whereClause += ' AND id_administrador = ?';
-        queryParams.push(userId);
-    }
+  // NEW: Solo restringir eliminación para roles distintos a Admin y SuperAdmin
+  if (userRole !== "Administrador" && userRole !== "Superadministrador") {
+    whereClause += " AND id_administrador = ?";
+    queryParams.push(userId);
+  }
 
-    const query = `
+  const query = `
         DELETE FROM Proyectos
         ${whereClause}
     `;
 
-    return await executeQuery(query, queryParams);
+  return await executeQuery(query, queryParams);
 };
 
 // Verificar si el programa pertenece al usuario (para validar al crear proyecto)
 const checkProgramOwnership = async (programId, userId, userRole) => {
-    if (userRole === 'Superadministrador') return true;
+  if (userRole === "Superadministrador") return true;
 
-    const query = `
-        SELECT pr.id FROM Programas pr
-        JOIN Portafolios p ON pr.id_portafolio = p.id
-        WHERE pr.id = ? AND p.id_administrador = ?
+  // Comprobar si el usuario es administrador del portafolio o del programa
+  const query = `
+        SELECT pr.id 
+        FROM programas pr
+        JOIN portafolios p ON pr.id_portafolio = p.id
+        WHERE pr.id = ? AND (pr.id_administrador = ? OR p.id_administrador = ?)
     `;
-
-    const result = await executeQuery(query, [programId, userId]);
-    return result.length > 0;
+  const result = await executeQuery(query, [programId, userId, userId]);
+  return result.length > 0;
 };
 
 module.exports = {
-    getAllProjectsWithPagination,
-    getProjectById,
-    createProject,
-    updateProject,
-    deleteProject,
-    checkProgramOwnership
+  getAllProjectsWithPagination,
+  getProjectById,
+  createProject,
+  updateProject,
+  deleteProject,
+  checkProgramOwnership,
 };

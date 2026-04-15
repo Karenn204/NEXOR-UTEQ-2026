@@ -10,9 +10,9 @@ const { checkRole } = require('../middlewares/roleMiddleware');
 
 const router = express.Router();
 
-// Rutas protegidas para Administrador y Colaborador del proyecto
+// Rutas protegidas para Administrador, Lider y Colaborador del proyecto
 router.use(authMiddleware);
-router.use(checkRole(['Administrador', 'Colaborador']));
+router.use(checkRole(['Administrador', 'Colaborador','Lider']));
 
 // Actualizar solo el estatus (drag-and-drop)
 router.put('/:taskId/status',

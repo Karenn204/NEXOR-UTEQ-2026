@@ -199,23 +199,33 @@ const SuperAdminUsuariosContent = () => {
       cargarDatos(pagination.current, pagination.pageSize);
     } catch (error) {
       // Si el backend retorna un mensaje específico para el email duplicado
-      const mensaje = error?.response?.data?.message || error.message || 'Error al guardar el usuario';
-
-      if (mensaje.toLowerCase().includes('email') && mensaje.toLowerCase().includes('registrado')) {
-        form.setFields([
-          {
-            name: 'email',
-            errors: ['Este correo electrónico ya está en uso. Intenta con otro.']
-          }
-        ]);
-      } else {
-        message.error(mensaje);
-      }
-    } finally {
-      setLoading(false);
+      // NEW: Extrae el mensaje de error del backend
+    const mensaje = error?.response?.data?.message || error.message || 'Error al guardar el usuario';
+    
+    // NEW: Mapeo eficiente de palabras clave a campos del formulario
+    const camposError = {
+      nombre: 'nombre', apellido: 'apellido', email: 'email',
+      password: 'password', contraseña: 'password',
+      teléfono: 'telefono', telefono: 'telefono', rol: 'id_rol'
+    };
+    
+    // NEW: Busca y muestra el error en el campo correspondiente
+    const campo = Object.keys(camposError).find(key => mensaje.toLowerCase().includes(key));
+    
+    if (campo) {
+      // NEW: Muestra error debajo del campo específico
+      form.setFields([{ name: camposError[campo], errors: [mensaje] }]);
+    } else if (mensaje.toLowerCase().includes('email') && mensaje.toLowerCase().includes('registrado')) {
+      // NEW: Caso especial email duplicado
+      form.setFields([{ name: 'email', errors: ['Este correo electrónico ya está en uso'] }]);
+    } else {
+      // NEW: Error general como mensaje flotante
+      message.error(mensaje);
     }
-
-  };
+  } finally {
+    setLoading(false);
+  }
+};
 
   const columns = [
     {

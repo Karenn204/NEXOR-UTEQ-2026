@@ -2,30 +2,61 @@
 const { executeQuery } = require('../config/database');
 
 // Obtener programas con paginación y filtros
+// NEW: Versión CORREGIDA para Administradores
 const getAllProgramsWithPagination = async (page = 1, limit = 10, filters = {}, sortBy = 'fecha_creacion', sortOrder = 'DESC', userId = null, userRole = null) => {
   const offset = (page - 1) * limit;
 
   let whereClause = 'WHERE 1=1';
   let queryParams = [];
 
-  if (userRole === 'Administrador') {
-    whereClause += ' AND pr.id_administrador = ?';
-    queryParams.push(userId);
+  // NEW: Los roles de 'Superadministrador' y 'Administradores' ven TODOS los programas sin restricciones
+  if (userRole === 'Administrador' || userRole === 'Superadministrador') {
+    // NEW: Solo aplicar filtro de portafolio si existe
+    if (filters.portafolio) {
+      whereClause += ` AND pr.id_portafolio = ?`;
+      queryParams.push(filters.portafolio);
+    }
+    // NEW: No agregar ninguna otra restricción para Administradores
+  } else {
+    // NEW: Lógica original para otros roles (Cliente, Colaborador)
+    if (filters.portafolio) {
+      whereClause += ` AND pr.id_portafolio = ? AND pr.id IN (
+        SELECT DISTINCT p.id_programa 
+        FROM proyectos p 
+        INNER JOIN proyecto_usuarios pu ON pu.id_proyecto = p.id 
+        WHERE pu.id_usuario = ?
+      )`;
+      queryParams.push(filters.portafolio, userId);
+    } else {
+      whereClause += ` AND (pr.id_administrador = ? OR pr.id IN (
+        SELECT DISTINCT p.id_programa 
+        FROM proyectos p 
+        INNER JOIN proyecto_usuarios pu ON pu.id_proyecto = p.id 
+        WHERE pu.id_usuario = ?
+      ))`;
+      queryParams.push(userId, userId);
+    }
   }
+
+  // Resto del código igual (filtros de búsqueda, etc.)
   if (filters.search) {
     whereClause += ' AND (pr.nombre LIKE ? OR pr.descripcion LIKE ?)';
     const searchTerm = `%${filters.search}%`;
     queryParams.push(searchTerm, searchTerm);
   }
-  if (filters.portafolio) {
+  
+  // NEW: Filtro de portafolio para NO Administradores (ya manejado arriba)
+  if (filters.portafolio && userRole !== 'Administrador') {
     whereClause += ' AND pr.id_portafolio = ?';
     queryParams.push(filters.portafolio);
   }
+  
   if (filters.administrador) {
     whereClause += ' AND pr.id_administrador = ?';
     queryParams.push(filters.administrador);
   }
 
+  // Resto del código sin cambios...
   const validSortFields = ['fecha_creacion', 'nombre'];
   const validSortOrders = ['ASC', 'DESC'];
 
@@ -67,13 +98,20 @@ const getAllProgramsWithPagination = async (page = 1, limit = 10, filters = {}, 
 };
 
 // Obtener programa por ID
+// NEW: Versión CORREGIDA para obtener programa por ID
 const getProgramById = async (id, userId = null, userRole = null) => {
-  let whereClause = 'WHERE pr.id = ?';
+  let whereClause = "WHERE pr.id = ?";
   let queryParams = [id];
 
-  if (userRole === 'Administrador') {
-    whereClause += ' AND pr.id_administrador = ?';
-    queryParams.push(userId);
+  // NEW: Solo aplicar restricción si NO es Administrador
+  if (userRole !== "Administrador" && userRole !== "Superadministrador") {
+    whereClause += ` AND (pr.id_administrador = ? OR pr.id IN (
+  SELECT DISTINCT p.id_programa 
+  FROM proyectos p 
+  INNER JOIN proyecto_usuarios pu ON pu.id_proyecto = p.id 
+  WHERE pu.id_usuario = ?
+  ))`;
+    queryParams.push(userId, userId);
   }
 
   const query = `
@@ -104,6 +142,7 @@ const createProgram = async (programData) => {
 };
 
 // Actualizar programa
+// NEW: Actualizar programa - CORREGIDO para Administrador
 const updateProgram = async (id, updateData, userId = null, userRole = null) => {
   const fields = [];
   const values = [];
@@ -122,10 +161,12 @@ const updateProgram = async (id, updateData, userId = null, userRole = null) => 
   values.push(id);
 
   let whereClause = 'WHERE id = ?';
+  let queryParams = [...values];
 
-  if (userRole === 'Administrador') {
+  // NEW: Solo aplicar restricción de ownership si NO es Administrador
+  if (userRole !== 'Administrador' && userRole !== 'Superadministrador') {
     whereClause += ' AND id_administrador = ?';
-    values.push(userId);
+    queryParams.push(userId);
   }
 
   const query = `
@@ -134,7 +175,13 @@ const updateProgram = async (id, updateData, userId = null, userRole = null) => 
     ${whereClause}
   `;
 
-  return await executeQuery(query, values);
+  console.log('🔍 updateProgram - Query:', query);
+  console.log('🔍 updateProgram - Params:', queryParams);
+
+  const result = await executeQuery(query, queryParams);
+  console.log('🔍 updateProgram - Resultado:', result);
+  
+  return result;
 };
 
 // Eliminar programa
@@ -142,8 +189,8 @@ const deleteProgram = async (id, userId = null, userRole = null) => {
   let whereClause = 'WHERE id = ?';
   let queryParams = [id];
 
-  // Si es Administrador, solo puede eliminar sus propios programas
-  if (userRole === 'Administrador') {
+  // NEW: Solo aplicar restricción si NO es Administrador
+  if (userRole !== 'Administrador' && userRole !== 'Superadministrador') {
     whereClause += ' AND id_administrador = ?';
     queryParams.push(userId);
   }
@@ -157,7 +204,12 @@ const deleteProgram = async (id, userId = null, userRole = null) => {
 };
 
 // Verificar si el programa existe y pertenece al usuario
-const checkProgramOwnership = async (id, userId) => {
+const checkProgramOwnership = async (id, userId, userRole) => {
+  // NEW: Administradores y Superadmins tienen ownership automático
+  if (userRole === 'Administrador' || userRole === 'Superadministrador') {
+    return true;
+  }
+
   const query = `
     SELECT id FROM Programas 
     WHERE id = ? AND id_administrador = ?
@@ -169,13 +221,18 @@ const checkProgramOwnership = async (id, userId) => {
 
 // Verificar si el portafolio pertenece al usuario (para validar al crear programa)
 const checkPortfolioOwnership = async (portfolioId, userId, userRole) => {
-  if (userRole === 'Superadministrador') return true;
+  // NEW: Administradores pueden usar CUALQUIER portafolio existente
+  if (userRole === 'Administrador' || userRole === 'Superadministrador') {
+    const query = `SELECT id FROM Portafolios WHERE id = ?`;
+    const result = await executeQuery(query, [portfolioId]);
+    return result.length > 0;  // Solo verifica que existe
+  }
 
+  // Resto para otros roles...
   const query = `
     SELECT id FROM Portafolios 
     WHERE id = ? AND id_administrador = ?
   `;
-
   const result = await executeQuery(query, [portfolioId, userId]);
   return result.length > 0;
 };

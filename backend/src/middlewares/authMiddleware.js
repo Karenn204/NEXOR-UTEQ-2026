@@ -7,13 +7,19 @@ const authMiddleware = (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
 
+    console.log('🔐 AUTH HEADER:', authHeader); // 👈 AGREGAR
+
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return next(new AppError('Token no proporcionado', 401));
     }
 
     const token = authHeader.split(' ')[1];
 
+    console.log('🎫 TOKEN:', token); // 👈 AGREGAR
+
     const decoded = jwt.verify(token, config.jwt.secret);
+
+    console.log('✅ TOKEN DECODIFICADO:', decoded); // 👈 AGREGAR
 
     // Agregar datos del usuario al objeto request
     req.user = {

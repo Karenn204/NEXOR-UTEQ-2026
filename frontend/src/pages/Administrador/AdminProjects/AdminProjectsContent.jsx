@@ -16,6 +16,7 @@ import { useNavigate } from 'react-router-dom';
 import useAuth from '../../../contexts/useAuth';
 import projectService from '../../../services/projectService';
 import projectTypeService from '../../../services/projectTypeService';
+// NEW: Importar el servicio de riesgo (si no está)
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -72,20 +73,40 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
         }
 
         setPageLoading(true);
-        try {
-            const filters = search ? { search, programa: program.id } : { programa: program.id };
-            const response = await projectService.getProjects(page, pageSize, filters);
-
-            setProjects(response.data || []);
-            setTotalItems(response.pagination?.totalItems || 0);
+            try {
+        // NEW: Usar el endpoint de riesgo para obtener proyectos con riesgo calculado
+        const response = await projectService.getProjectsRiskForDashboard();
+        
+        if (response.success) {
+            // NEW: Filtrar proyectos por el programa seleccionado
+            let filteredProjects = response.data || [];
+            if (program && program.id) {
+                filteredProjects = filteredProjects.filter(p => p.id_programa === program.id);
+            }
+            
+            // NEW: Filtrar por búsqueda si existe
+            if (search) {
+                const searchLower = search.toLowerCase();
+                filteredProjects = filteredProjects.filter(p => 
+                    p.nombre.toLowerCase().includes(searchLower)
+                );
+            }
+            
+            setProjects(filteredProjects);
+            setTotalItems(filteredProjects.length);
             setCurrentPage(page);
-        } catch (error) {
-            message.error(error.message || 'Error al cargar proyectos');
+        } else {
             setProjects([]);
-        } finally {
-            setPageLoading(false);
+            setTotalItems(0);
         }
-    };
+    } catch (error) {
+        console.error('Error cargando proyectos con riesgo:', error);
+        message.error(error.message || 'Error al cargar proyectos');
+        setProjects([]);
+    } finally {
+        setPageLoading(false);
+    }
+};
 
     // Cargar usuarios disponibles
     const loadAvailableUsers = async () => {
@@ -311,6 +332,7 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
     // Obtener color según nivel de riesgo
     const getRiskColor = (risk) => {
         const riskColors = {
+            'Nulo': 'default', // NEW
             'Bajo': 'green',
             'Medio': 'orange',
             'Alto': 'red',
@@ -451,9 +473,9 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                                                     <Tag color={getStatusColor(project.estatus)}>
                                                         {project.estatus}
                                                     </Tag>
-                                                    <Tag color={getRiskColor(project.nivel_riesgo)}>
-                                                        Riesgo: {project.nivel_riesgo}
-                                                    </Tag>
+                                                    <Tag color={getRiskColor(project.riesgo_calculado?.nivel || project.nivel_riesgo)}>
+    Riesgo: {project.riesgo_calculado?.nivel || project.nivel_riesgo}
+</Tag>
                                                 </div>
                                                 <div className="portfolio-date">
                                                     <strong>Creado:</strong> {formatDate(project.fecha_creacion)}
@@ -570,19 +592,14 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                             </Form.Item>
                         </Col>
                         <Col span={12}>
-                            <Form.Item
-                                label="Nivel de Riesgo"
-                                name="nivel_riesgo"
-                                initialValue="Bajo"
-                                rules={[{ required: true, message: 'Por favor selecciona el nivel de riesgo' }]}
-                            >
-                                <Select size="large">
-                                    <Option value="Nulo">Nulo</Option>
-                                    <Option value="Bajo">Bajo</Option>
-                                    <Option value="Medio">Medio</Option>
-                                    <Option value="Alto">Alto</Option>
-                                </Select>
-                            </Form.Item>
+                        {/* NEW: Nivel de riesgo ahora es automático (solo lectura) */}
+<Form.Item label="Nivel de Riesgo">
+    <Input
+        value="Calculado automáticamente"
+        disabled
+        size="large"
+    />
+</Form.Item>
                         </Col>
                     </Row>
 

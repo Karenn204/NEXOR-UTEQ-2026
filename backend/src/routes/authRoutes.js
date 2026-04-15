@@ -2,7 +2,14 @@
 const express = require('express');
 const { body } = require('express-validator');
 const { loginUser, registerUser, verifyEmail, sendVerificationCode, resendVerificationCode, forgotPassword, verifyResetCode, resetPassword,  } = require('../controllers/authController');
-const { validateLogin, validateRegister, validateVerifyEmail, handleValidationErrors, validateResetPassword } = require('../middlewares/validationMiddleware');
+const { 
+  validateLogin,
+  validateRegister,
+  validateVerifyEmail,
+  handleValidationErrors,
+  validateResetPassword,
+  validateEmailOnly  // NEW: Importar el nuevo middleware
+ } = require('../middlewares/validationMiddleware');
 
 const router = express.Router();
 
@@ -11,31 +18,35 @@ router.post('/login', validateLogin, loginUser);
 // Ruta para registro de usuario
 router.post('/register', validateRegister, registerUser);
 router.post('/verify-email', validateVerifyEmail, verifyEmail);
+
+// NEW: Ruta para reenviar código de verificación - AHORA CON VALIDACIÓN UTEQ
 router.post('/resend-verification',
-  body('email').isEmail().normalizeEmail().withMessage('Email debe ser válido'),
-  handleValidationErrors,
-  resendVerificationCode
+    validateEmailOnly,  // NEW: Reemplaza la validación manual
+    resendVerificationCode
 );
-// Rutas para recuperación de contraseña
+
+// NEW: Ruta para recuperación de contraseña - AHORA CON VALIDACIÓN UTEQ
 router.post('/forgot-password',
-  body('email').isEmail().normalizeEmail().withMessage('Email debe ser válido'),
-  handleValidationErrors,
-  forgotPassword
+    validateEmailOnly,  // NEW: Reemplaza la validación manual
+    forgotPassword
 );
+
+// NEW: Ruta para verificar código de recuperación - AHORA CON VALIDACIÓN UTEQ
 router.post('/verify-reset-code',
-  body('email').isEmail().normalizeEmail().withMessage('Email debe ser válido'),
-  body('codigo').isLength({ min: 6, max: 6 }).isNumeric().withMessage('Código debe ser de 6 dígitos'),
-  handleValidationErrors,
-  verifyResetCode
+    validateEmailOnly,  // NEW: Reemplaza la validación manual
+    body('codigo').isLength({ min: 6, max: 6 }).isNumeric().withMessage('Código debe ser de 6 dígitos'),
+    handleValidationErrors,
+    verifyResetCode
 );
+
 router.post('/reset-password', validateResetPassword, resetPassword);
-// Ruta para enviar código de verificación
+
+// NEW: Ruta para enviar código de verificación - AHORA CON VALIDACIÓN UTEQ
 router.post('/send-verification-code',
-    body('email').isEmail().normalizeEmail().withMessage('Email debe ser válido'),
+    validateEmailOnly,  // NEW: Reemplaza la validación manual
     body('nombre').trim().isLength({min: 2}).withMessage('Nombre requerido'),
     handleValidationErrors,
     sendVerificationCode
 );
-
 
 module.exports = router;

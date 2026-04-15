@@ -462,3 +462,37 @@
     outline: 2px solid #667eea;
     outline-offset: 2px;
 }
+
+/* Total de programas de cada portafolio */
+.programs-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.label {
+  font-weight: 500;
+}
+
+.value {
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.value.ok {
+  color: #16a34a;
+  background: #ecfdf5;
+}
+
+.value.empty {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.hint {
+  font-size: 12px;
+  color: #9ca3af;
+}

@@ -306,6 +306,17 @@ const AdminPortfoliosContent = ({ onPortfolioSelect }) => {
                         <p className="portfolio-description">
                           {portfolio.descripcion || 'Sin descripción'}
                         </p>
+                          {/* NUEVA SECCIÓN: Total de programas */}
+  <div className="programs-inline">
+  <span className="label">Programas:</span>
+  <span className={`value ${portfolio.total_programas ? 'ok' : 'empty'}`}>
+    {portfolio.total_programas ?? 0}
+  </span>
+
+  {!portfolio.total_programas && (
+    <span className="hint">sin programas</span>
+  )}
+</div>
                         <div className="portfolio-date">
                           <strong>Creado:</strong> {formatDate(portfolio.fecha_creacion)}
                         </div>

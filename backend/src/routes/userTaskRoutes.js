@@ -7,6 +7,7 @@ const {
 } = require('../controllers/userTaskController');
 const authMiddleware = require('../middlewares/authMiddleware');
 const { handleValidationErrors } = require('../middlewares/validationMiddleware');
+const { checkRole } = require('../middlewares/roleMiddleware');
 
 const router = express.Router();
 
@@ -26,6 +27,32 @@ router.patch('/:taskId/status',
     body('estatus').isIn(['Pendiente', 'En Proceso', 'Completada']).withMessage('Estatus inválido'),
     handleValidationErrors,
     changeUserTaskStatus
+);
+
+// NEW: Obtener tareas asignadas al usuario autenticado en un proyecto
+router.get('/my-tasks/project/:projectId',
+    authMiddleware,
+    async (req, res, next) => {
+        try {
+            const userId = req.user.id;
+            const { projectId } = req.params;
+            const userRole = req.user.rol;
+            
+            let tasks;
+            
+            if (userRole === 'Colaborador') {
+                // Solo sus tareas asignadas
+                tasks = await userTaskModel.getUserTasksByProject(userId, projectId);
+            } else {
+                // Admins/Líderes pueden ver todas
+                tasks = await userTaskModel.getProjectTasks(projectId);
+            }
+            
+            res.json({ success: true, data: tasks });
+        } catch (error) {
+            next(error);
+        }
+    }
 );
 
 module.exports = router;

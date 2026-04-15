@@ -1,30 +1,14 @@
 //File: frontend/src/services/notificationService.js
-import axios from 'axios';
+import api from './axiosConfig';
 
-const API_BASE_URL = 'http://localhost:3000/api/v1';
-
-// Configurar axios
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 10000,
-});
-
-// Interceptor para incluir token
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+// NEW: Eliminadas las líneas de creación de axios (API_BASE_URL, create, interceptor)
+// NEW: Todo esto ahora se maneja desde axiosConfig.js
 
 const notificationService = {
   // Obtener todas las notificaciones del usuario autenticado
   getNotifications: async () => {
     try {
+      // NEW: Usa api de axiosConfig (token se agrega automáticamente)
       const response = await api.get('/notifications');
       return response.data;
     } catch (error) {

@@ -31,7 +31,8 @@ class SuperadminMetricsService {
         tasksPriority,
         pendingProjects,
         pendingDocuments,
-        todayMeetings
+        todayMeetings,
+        kpis30Days // NEW: KPIs de los últimos 30 días
       ] = await Promise.all([
         superadminMetricsModel.getGeneralSummary(),
         superadminMetricsModel.getProjectsStatusDistribution(),
@@ -41,7 +42,8 @@ class SuperadminMetricsService {
         superadminMetricsModel.getTasksPriorityDistribution(),
         superadminMetricsModel.getProjectsWithPendingTasks(),
         superadminMetricsModel.getPendingDocuments(),
-        superadminMetricsModel.getScheduledMeetings('today')
+        superadminMetricsModel.getScheduledMeetings('today'),
+        superadminMetricsModel.getKPIsByPeriod(30) // NEW: KPIs de los últimos 30 días
       ]);
 
       return {

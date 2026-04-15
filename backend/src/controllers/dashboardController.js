@@ -1,5 +1,6 @@
 // File: backend/src/controllers/dashboardController.js
 const dashboardModel = require('../models/dashboardModel');
+const { get } = require('../routes/dashboardRoutes');
 const { AppError } = require('../utils/errorHandler');
 
 const getGeneralSummary = async (req, res, next) => {
@@ -155,6 +156,23 @@ const getKPIsByPeriod = async (req, res, next) => {
   }
 };
 
+// NEW: Progreso de proyectos (global)
+const getProjectsProgress = async (req, res, next) => {
+  try {
+    console.log('getProjectsProgress called'); // ← Debug
+    const projects = await superadminMetricsModel.getProjectsProgress();
+    console.log('Projects found:', projects.length); // ← Debug
+    res.status(200).json({
+      success: true,
+      message: 'Progreso de proyectos obtenido exitosamente',
+      data: projects
+    });
+  } catch (error) {
+    console.error('Error in getProjectsProgress:', error); // ← Debug
+    next(error);
+  }
+};
+
 module.exports = {
   getGeneralSummary,
   getProjectsStatusDistribution,
@@ -165,5 +183,6 @@ module.exports = {
   getProjectsWithPendingTasks,
   getPendingDocuments,
   getScheduledMeetings,
-  getKPIsByPeriod
+  getKPIsByPeriod,
+  getProjectsProgress
 };

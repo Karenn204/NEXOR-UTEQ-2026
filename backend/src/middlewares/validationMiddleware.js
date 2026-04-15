@@ -11,11 +11,28 @@ const handleValidationErrors = (req, res, next) => {
   next();
 };
 
-const validateLogin = [
-  body('email')
+// NEW: Esta función valida que el correo tenga el dominio permitido
+const isValidUteqEmail = (email) => {
+  // Verifica que el email termine con @uteq.edu.mx
+  return email && email.toLowerCase().endsWith('@uteq.edu.mx');
+};
+
+// NEW: Middleware personalizado para validar correo UTEQ
+const validateUteqEmail = (field = 'email') => {
+  return body(field)
     .isEmail()
+    .withMessage('Formato de email no válido') // ✅ PUNTO 2: Validar formato correcto de email
     .normalizeEmail()
-    .withMessage('Email debe ser válido'),
+    .custom((value) => {
+      if (!isValidUteqEmail(value)) {
+        throw new Error('Solo se permiten correos institucionales @uteq.edu.mx'); // ✅ PUNTO 1: Validar que solo correos @uteq.edu.mx
+      }
+      return true;
+    });
+};
+
+const validateLogin = [
+  validateUteqEmail('email'), // ✅ PUNTO 1 y 2: Validación de correo UTEQ
   body('password')
     .isLength({ min: 6 })
     .withMessage('Password debe tener al menos 6 caracteres'),
@@ -35,10 +52,7 @@ const validateRegister = [
     .withMessage('Apellido debe tener entre 1 y 100 caracteres')
     .matches(/^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/)
     .withMessage('Apellido solo puede contener letras y espacios'),
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Email debe ser válido'),
+  validateUteqEmail('email'), // NEW: Validación de correo UTEQ
   body('password')
     .isLength({ min: 8 })
     .withMessage('Password debe tener al menos 8 caracteres')
@@ -55,10 +69,7 @@ const validateRegister = [
 ];
 
 const validateVerifyEmail = [
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Email debe ser válido'),
+    validateUteqEmail('email'), // ✅ PUNTO 1 y 2: Validación de correo UTEQ
   body('codigo')
     .isLength({ min: 6, max: 6 })
     .isNumeric()
@@ -67,10 +78,7 @@ const validateVerifyEmail = [
 ];
 
 const validateResetPassword = [
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Email debe ser válido'),
+    validateUteqEmail('email'), // ✅ PUNTO 1 y 2: Validación de correo UTEQ
   body('codigo')
     .isLength({ min: 6, max: 6 })
     .isNumeric()
@@ -83,11 +91,18 @@ const validateResetPassword = [
   handleValidationErrors
 ];
 
+// ✅ NUEVA VALIDACIÓN: Para endpoints que solo necesitan el email UTEQ
+const validateEmailOnly = [
+  validateUteqEmail('email'), // ✅ PUNTO 1 y 2: Validación de correo UTEQ
+  handleValidationErrors
+];
 
 module.exports = {
   validateLogin,
   handleValidationErrors,
   validateRegister,
   validateVerifyEmail,
-  validateResetPassword
+  validateResetPassword,
+  validateEmailOnly, // ✅ Exportamos la nueva validación
+  isValidUteqEmail // ✅ Exportamos la función por si se necesita en otros lugares
 };

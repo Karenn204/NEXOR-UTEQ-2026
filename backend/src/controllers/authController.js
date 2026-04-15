@@ -73,9 +73,44 @@ const generateVerificationCode = () => {
     return Math.floor(100000 + Math.random() * 900000).toString();
 };
 
+// NEW: Validación de contraseña en el controlador para mayor seguridad
+const validatePasswordStrength = (password) => {
+  // Validación más estricta
+  const minLength = 8;
+  const hasUpperCase = /[A-Z]/.test(password);
+  const hasLowerCase = /[a-z]/.test(password);
+  const hasNumbers = /\d/.test(password);
+  const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
+  
+  if (password.length < minLength) {
+    throw new Error('La contraseña debe tener al menos 8 caracteres');
+  }
+  if (!hasUpperCase) {
+    throw new Error('La contraseña debe tener al menos una mayúscula');
+  }
+  if (!hasLowerCase) {
+    throw new Error('La contraseña debe tener al menos una minúscula');
+  }
+  if (!hasNumbers) {
+    throw new Error('La contraseña debe tener al menos un número');
+  }
+  if (!hasSpecialChar) {
+    throw new Error('La contraseña debe tener al menos un carácter especial');
+  }
+  
+  return true;
+};
+
 const registerUser = async (req, res, next) => {
     try {
         const { nombre, apellido, email, password, telefono, id_rol, codigo } = req.body;
+
+        // ← NUEVA VALIDACIÓN DE CONTRASEÑA EN EL CONTROLADOR
+        try {
+            validatePasswordStrength(password);
+        } catch (validationError) {
+            return next(new AppError(validationError.message, 400));
+        }
 
         // Verificar código de verificación temporal
         const isValidCode = await verifyTemporaryCode(email, codigo);

@@ -31,6 +31,17 @@ import ColabProjects from '../pages/Colaborador/ColabProjects/ColabProjects';
 import ColabTasks from '../pages/Colaborador/ColabTasks/ColabTasks';
 import Documents from '../pages/Colaborador/ColabDocuments/Documents';
 
+// Lider
+import LiderDashboardMetrics from '../pages/Lider/LiderDashboard/DashboardMetrics';
+import LiderDocuments from '../pages/Lider/LiderDocuments/Documents';
+import LiderMeetings from '../pages/Lider/LiderMeetings/Meetings';
+import LiderPortfolios from '../pages/Lider/LiderPortfolios/Portfolios';
+import LiderPrograms from '../pages/Lider/LiderPrograms/Programs';
+import LiderProjects from '../pages/Lider/LiderProjects/Projects';
+import LiderTasks from '../pages/Lider/LiderTasks/Tasks';
+
+
+
 // Cliente
 import ClientProjects from '../pages/Cliente/ClientProjects/ClientProjects';
 import ClientTasks from '../pages/Cliente/ClientTasks/ClientTasks';
@@ -190,6 +201,73 @@ const AppRoutes = () => (
               <RoleGuard
                 element={<Meetings />}
                 allowedRoles={['Administrador', 'Colaborador', 'Cliente']}
+              />
+            }
+          />
+
+          {/* Rutas para Lider */}
+
+          <Route
+            path="/dashboard/lider"
+            element={
+              <RoleGuard
+                element={<LiderDashboardMetrics />}
+                allowedRoles={['Lider']}
+              />
+            }
+          />
+          <Route
+            path="/dashboard/lider/portfolios"
+            element={
+              <RoleGuard
+                element={<LiderPortfolios />}
+                allowedRoles={['Lider']}
+              />
+            }
+          />
+          <Route
+            path="/dashboard/lider/programs"
+            element={
+              <RoleGuard
+                element={<LiderPrograms />}
+                allowedRoles={['Lider']}
+              />
+            }
+          />
+          <Route
+            path="/dashboard/lider/projects"
+            element={
+              <RoleGuard
+                element={<LiderProjects />}
+                allowedRoles={['Lider']}
+              />
+            }
+          />
+          <Route
+            path="/dashboard/lider/tasks"
+            element={
+              <RoleGuard
+                element={<LiderTasks />}
+                allowedRoles={['Lider']}
+              />
+            }
+          />
+          <Route
+            path="/dashboard/lider/documents"
+            element={
+              <RoleGuard
+                element={<LiderDocuments />}
+                allowedRoles={['Lider']}
+              />
+            }
+          />
+          <Route
+            path="/dashboard/lider/meetings"
+            element={
+              <RoleGuard
+                element={<LiderMeetings />}
+                allowedRoles={['Administrador', 'Lider', 'Colaborador', 'Cliente']} // REVISAR
+
               />
             }
           />

@@ -108,6 +108,7 @@ class SessionManager {
     const roleRoutes = {
       'Superadministrador': '/dashboard/superadmin',
       'Administrador': '/dashboard/admin',
+      'Lider': '/dashboard/lider',
       'Colaborador': '/dashboard/colaborador',
       'Cliente': '/dashboard/cliente'
     };
@@ -129,6 +130,7 @@ class SessionManager {
     const roleRoutes = {
       'Superadministrador': '/dashboard/superadmin',
       'Administrador': '/dashboard/admin',
+      'Lider': '/dashboard/lider',
       'Colaborador': '/dashboard/colaborador',
       'Cliente': '/dashboard/cliente'
     };

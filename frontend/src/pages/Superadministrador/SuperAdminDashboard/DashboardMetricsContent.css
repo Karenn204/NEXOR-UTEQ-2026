@@ -61,6 +61,11 @@
   background: #ffffff;
 }
 
+/* NEW: Permitir que el tooltip sobresalga del Card */
+.chart-card {
+  overflow: visible !important;
+}
+
 .chart-card .ant-card-head {
   background: linear-gradient(135deg, #1890ff 0%, #40a9ff 100%);
   border-radius: 8px 8px 0 0;
@@ -73,6 +78,7 @@
 
 .chart-card .ant-card-body {
   padding: 20px;
+  overflow: visible !important; /* NEW: Permite tooltip sobresalir */
 }
 
 .table-card {
@@ -169,6 +175,68 @@
   font-size: 11px;
   padding: 0 6px;
 }
+
+/* ============================================ */
+/* NEW: Estilos para corregir el tooltip de Recharts */
+/* ============================================ */
+
+/* Forzar que los tooltips de Recharts estén por encima de todo */
+.recharts-tooltip-wrapper {
+  z-index: 9999 !important;
+  pointer-events: none !important;
+}
+
+/* Estilo del tooltip por defecto de Recharts */
+.recharts-default-tooltip {
+  background-color: white !important;
+  border: 1px solid #d9d9d9 !important;
+  border-radius: 8px !important;
+  padding: 8px 12px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15) !important;
+  z-index: 9999 !important;
+}
+
+/* Asegurar que el contenedor del gráfico no corte el tooltip */
+.recharts-wrapper {
+  overflow: visible !important;
+}
+
+.recharts-surface {
+  overflow: visible !important;
+}
+
+/* Mejorar la visualización del cursor/resaltado de barra */
+.recharts-tooltip-cursor {
+  fill: rgba(82, 196, 26, 0.1) !important;
+}
+
+/* Asegurar que las barras sean interactivas */
+.recharts-bar-rectangles {
+  cursor: pointer;
+}
+
+/* Tooltip personalizado (si usas custom content) */
+.custom-tooltip {
+  background-color: white;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  padding: 8px 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.custom-tooltip p {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.custom-tooltip .label {
+  font-weight: bold;
+  margin-bottom: 6px;
+  border-bottom: 1px solid #f0f0f0;
+  padding-bottom: 4px;
+}
+
+/* ============================================ */
 
 /* Responsive Design */
 @media (max-width: 1200px) {
@@ -269,13 +337,6 @@
 
 .recharts-legend-wrapper {
   padding-top: 10px;
-}
-
-.recharts-default-tooltip {
-  background: rgba(255, 255, 255, 0.95) !important;
-  border: 1px solid #d9d9d9 !important;
-  border-radius: 6px !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15) !important;
 }
 
 /* Custom Scrollbar */

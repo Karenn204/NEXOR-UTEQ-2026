@@ -1,27 +1,7 @@
 // File: frontend/src/services/projectService.js
-import axios from 'axios';
+import api from './axiosConfig';
 
-const API_BASE_URL = 'http://localhost:3000/api/v1';
-
-const api = axios.create({
-    baseURL: API_BASE_URL,
-    timeout: 10000,
-    headers: {
-        'Content-Type': 'application/json'
-    }
-});
-
-// Interceptor para incluir token
-api.interceptors.request.use(
-    (config) => {
-        const token = localStorage.getItem('token');
-        if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
-        }
-        return config;
-    },
-    (error) => Promise.reject(error)
-);
+// NEW: Todo esto ahora se maneja desde axiosConfig.js
 
 const projectService = {
     // Obtener todos los proyectos con paginación y filtros
@@ -33,6 +13,7 @@ const projectService = {
                 ...filters
             });
 
+            // NEW: Usa api de axiosConfig (token se agrega automáticamente)
             const response = await api.get(`/projects?${params}`);
             return response.data;
         } catch (error) {
@@ -147,6 +128,33 @@ const projectService = {
             return response.data;
         } catch (error) {
             const message = error.response?.data?.message || error.message || 'Error al obtener usuarios disponibles';
+            throw new Error(message);
+        }
+    },
+
+    // ==================== NEW: FUNCIONES PARA RIESGO POR FECHAS ====================
+
+    // NEW: Obtener análisis de riesgo por fechas de tareas
+    getProjectsRiskAnalysis: async () => {
+        try {
+            const response = await api.get('/projects/risk-analysis');
+            return response.data;
+        } catch (error) {
+            const message = error.response?.data?.message || error.message || 'Error al obtener análisis de riesgo';
+            throw new Error(message);
+        }
+    },
+
+    // NEW: Obtener datos de riesgo para dashboard (versión resumida)
+    getProjectsRiskForDashboard: async () => {
+        try {
+            console.log('📊 Llamando a API: /projects/risk-dashboard');
+            const response = await api.get('/projects/risk-dashboard');
+            console.log('✅ Respuesta recibida:', response.data);
+            return response.data;
+        } catch (error) {
+            console.error('❌ Error en getProjectsRiskForDashboard:', error);
+            const message = error.response?.data?.message || error.message || 'Error al obtener datos de riesgo para dashboard';
             throw new Error(message);
         }
     }

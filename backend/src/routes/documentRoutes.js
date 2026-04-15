@@ -10,6 +10,7 @@ const {
   signDocument,
   rejectDocument,
   getVersionHistory,
+  deleteDocument,
   getListaMaestra
 } = require('../controllers/documentController');
 const authMiddleware = require('../middlewares/authMiddleware');
@@ -33,14 +34,14 @@ const upload = multer({
 // Obtener usuarios del proyecto para asignar como firmantes
 router.get('/project-users/:projectId',
   authMiddleware,
-  checkRole(['Superadministrador','Administrador', 'Colaborador', 'Cliente']),
+  checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),
   getProjectUsers
 );
 
 // Subir nuevo documento
 router.post('/upload',
   authMiddleware,
-  checkRole(['Superadministrador','Administrador', 'Colaborador']),
+  checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador']),
   upload.single('documento'),
   uploadDocument
 );
@@ -48,7 +49,7 @@ router.post('/upload',
 // Subir nueva versión
 router.post('/upload-version',
   authMiddleware,
-  checkRole(['Superadministrador','Administrador', 'Colaborador']),
+  checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador']),
   upload.single('documento'),
   uploadNewVersion
 );
@@ -56,14 +57,14 @@ router.post('/upload-version',
 // Obtener documentos de un proyecto
 router.get('/project/:id',
   authMiddleware,
-  checkRole(['Superadministrador','Administrador', 'Colaborador', 'Cliente']),
+  checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),
   getDocumentsByProject
 );
 
 // Obtener firmantes de una versión
 router.get('/version/:id/firmantes',
   authMiddleware,
-  checkRole(['Superadministrador','Administrador', 'Colaborador', 'Cliente']),
+  checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),
   getFirmantesByVersion
 );
 
@@ -85,14 +86,20 @@ router.post('/reject/:id',
 // Obtener historial de versiones
 router.get('/versiones/:documentId',
   authMiddleware,
-  checkRole(['Superadministrador','Administrador', 'Colaborador', 'Cliente']),
+  checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),
   getVersionHistory
+);
+// NEW: Eliminar documento
+router.delete('/:id',
+  authMiddleware,
+  checkRole(['Administrador', 'Lider']),
+  deleteDocument
 );
 
 // Obtener lista maestra
 router.get('/lista-maestra/:projectId',
   authMiddleware,
-  checkRole(['Superadministrador','Administrador', 'Colaborador', 'Cliente']),
+  checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),
   getListaMaestra
 );
 

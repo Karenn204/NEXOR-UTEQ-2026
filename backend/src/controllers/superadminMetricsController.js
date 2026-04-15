@@ -40,13 +40,16 @@ const getProjectsRiskDistribution = async (req, res, next) => {
   }
 };
 
+// NEW: Corregido para incluir tareas por estado
 const getProjectsByPortfolio = async (req, res, next) => {
   try {
+    // Llamar al modelo que debe incluir tareas
     const projects = await superadminMetricsModel.getProjectsByPortfolio();
+    
     res.status(200).json({
       success: true,
-      message: 'Proyectos por portafolio globales obtenidos exitosamente',
-      data: projects
+      message: 'Proyectos por portafolio obtenidos exitosamente',
+      data: projects  // Debe incluir: portafolio, total_proyectos, total_tareas, tareas_completadas, tareas_en_proceso, tareas_pendientes
     });
   } catch (error) {
     next(error);
@@ -133,6 +136,23 @@ const getKPIsByPeriod = async (req, res, next) => {
   }
 };
 
+  // NEW: Progreso de proyectos (global)
+const getProjectsProgress = async (req, res, next) => {
+  try {
+    console.log('getProjectsProgress called'); // ← Debug
+    const projects = await superadminMetricsModel.getProjectsProgress();
+    console.log('Projects found:', projects.length); // ← Debug
+    res.status(200).json({
+      success: true,
+      message: 'Progreso de proyectos obtenido exitosamente',
+      data: projects
+    });
+  } catch (error) {
+    console.error('Error in getProjectsProgress:', error); // ← Debug
+    next(error);
+  }
+};
+
 module.exports = {
   getGeneralSummary,
   getProjectsStatusDistribution,
@@ -143,5 +163,6 @@ module.exports = {
   getProjectsWithPendingTasks,
   getPendingDocuments,
   getScheduledMeetings,
-  getKPIsByPeriod
+  getKPIsByPeriod,
+  getProjectsProgress
 };

@@ -1,4 +1,3 @@
-// File: frontend/src/pages/Administrador/AdminPrograms/AdminProgramsContent.jsx
 import React, { useState, useEffect } from 'react';
 import {
   Card, Input, Button, Modal, Form, message,
@@ -29,6 +28,7 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
   const [loading, setLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [projectTypes, setProjectTypes] = useState([]);
+  const [activePortfolio, setActivePortfolio] = useState(null);
 
   // Paginación
   const [currentPage, setCurrentPage] = useState(1);
@@ -53,68 +53,92 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
 
   const portfolio = getSelectedPortfolio();
 
-  // Cargar programas del portafolio
-  const loadPrograms = async (page = 1, search = '') => {
-    if (!portfolio) {
-      message.error('No hay portafolio seleccionado');
-      setPageLoading(false);
-      return;
-    }
+  // Determinar el modo de visualización
+  const isPortfolioMode = !!portfolio;
+  const isAdminMode = user?.id_rol === 2; // 2 = Administrador
 
-    setPageLoading(true);
-    try {
-      const filters = search ? { search, portafolio: portfolio.id } : { portafolio: portfolio.id };
-      const response = await programService.getPrograms(page, pageSize, filters);
-
-      setPrograms(response.data || []);
-      setTotalItems(response.pagination?.totalItems || 0);
-      setCurrentPage(page);
-    } catch (error) {
-      message.error(error.message || 'Error al cargar programas');
-      setPrograms([]);
-    } finally {
-      setPageLoading(false);
+  // Cargar programas según el modo
+  // En AdminProgramsContent.jsx - Simplificado
+const loadPrograms = async (page = 1, search = '') => {
+  setPageLoading(true);
+  try {
+    // Construir filtros
+    const filters = {};
+    
+    if (portfolio) {
+      filters.portafolio = portfolio.id;
     }
-  };
+    
+    if (search) {
+      filters.search = search;
+    }
+    
+    // Siempre usar el mismo endpoint
+    const response = await programService.getPrograms(page, pageSize, filters);
+    
+    setPrograms(response.data || []);
+    setTotalItems(response.pagination?.totalItems || 0);
+    setCurrentPage(page);
+  } catch (error) {
+    message.error(error.message || 'Error al cargar programas');
+    setPrograms([]);
+  } finally {
+    setPageLoading(false);
+  }
+};
+
+// Efecto inicial
+useEffect(() => {
+  loadPrograms();
+}, []);
 
   // Efecto inicial
   useEffect(() => {
-    if (portfolio) {
+    if (isPortfolioMode || isAdminMode) {
       loadPrograms();
     } else {
       setPageLoading(false);
-      message.warning('No se encontró información del portafolio seleccionado');
+      if (!portfolio && !isAdminMode) {
+        message.warning('No hay portafolio seleccionado y no eres administrador');
+      }
     }
   }, []);
 
-  // Efecto de búsqueda con debounce
+  // Efecto de búsqueda con debounce (solo en modo portafolio)
   useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      if (searchTerm !== '') {
-        loadPrograms(1, searchTerm);
-      } else {
-        loadPrograms(1);
-      }
-    }, 500);
+    if (isPortfolioMode) {
+      const timeoutId = setTimeout(() => {
+        if (searchTerm !== '') {
+          loadPrograms(1, searchTerm);
+        } else {
+          loadPrograms(1);
+        }
+      }, 500);
 
-    return () => clearTimeout(timeoutId);
-  }, [searchTerm]);
+      return () => clearTimeout(timeoutId);
+    }
+  }, [searchTerm, isPortfolioMode]);
 
   // Carga los tipos de proyecto
   useEffect(() => {
     projectTypeService.getProjectTypes().then(setProjectTypes).catch(() => setProjectTypes([]));
   }, []);
 
-  // Crear programa
+  // Crear programa (solo disponible en modo portafolio)
   const handleCreateProgram = async (values) => {
+    if (!portfolio) {
+      message.error('Debes seleccionar un portafolio para crear programas');
+      return;
+    }
+    
     setLoading(true);
     try {
       const programData = {
         nombre: values.nombre,
         descripcion: values.descripcion,
         id_portafolio: portfolio.id,
-        id_administrador: user.id_rol,
-        id_tipo_proyecto_programa: values.id_tipo_proyecto_programa // <-- cambio
+        id_administrador: user.id,
+        id_tipo_proyecto_programa: values.id_tipo_proyecto_programa
       };
 
       await programService.createProgram(programData);
@@ -131,12 +155,14 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
   // Editar programa
   const handleEditProgram = async (programId, values) => {
     setLoading(true);
-    try {
-      const updateData = {
-        nombre: values.nombre,
-        descripcion: values.descripcion,
-        id_tipo_proyecto_programa: values.id_tipo_proyecto_programa // <-- cambio
-      };
+      try {
+    // NEW: NO incluir id_portafolio - el programa ya tiene uno asignado
+    const updateData = {
+      nombre: values.nombre,
+      descripcion: values.descripcion,
+      id_tipo_proyecto_programa: values.id_tipo_proyecto_programa
+      // id_portafolio NO se envía
+    };
 
       await programService.updateProgram(programId, updateData);
       message.success('Programa actualizado exitosamente');
@@ -155,7 +181,6 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
       await programService.deleteProgram(programId);
       message.success('Programa eliminado exitosamente');
 
-      // Si estamos en la última página y solo queda un elemento, ir a la página anterior
       const newTotal = totalItems - 1;
       const maxPage = Math.ceil(newTotal / pageSize);
       const targetPage = currentPage > maxPage ? Math.max(1, maxPage) : currentPage;
@@ -166,14 +191,14 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
     }
   };
 
-  // Abrir programa (para futura navegación a proyectos)
+  // Abrir programa
   const handleOpenProgram = (program) => {
     const programData = {
       id: program.id,
       nombre: program.nombre,
       descripcion: program.descripcion,
       id_portafolio: program.id_portafolio,
-      portafolio_nombre: program.portafolio_nombre,
+      portafolio_nombre: program.portafolio_nombre || activePortfolio?.nombre,
       id_administrador: program.id_administrador,
       id_tipo_proyecto_programa: program.id_tipo_proyecto_programa,
       tipo_proyecto_programa: program.tipo_proyecto_programa
@@ -189,6 +214,7 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
       navigate('/dashboard/admin/projects');
     }
   };
+
   // Cambio de página
   const handlePageChange = (page) => {
     loadPrograms(page, searchTerm);
@@ -196,6 +222,10 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
 
   // Abrir modal para crear
   const handleOpenCreateModal = () => {
+    if (!portfolio) {
+      message.warning('Para crear programas, primero selecciona un portafolio');
+      return;
+    }
     setEditingProgram(null);
     form.resetFields();
     setModalVisible(true);
@@ -206,7 +236,8 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
     setEditingProgram(program);
     form.setFieldsValue({
       nombre: program.nombre,
-      descripcion: program.descripcion
+      descripcion: program.descripcion,
+      id_tipo_proyecto_programa: program.id_tipo_proyecto_programa
     });
     setModalVisible(true);
   };
@@ -239,8 +270,8 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
     });
   };
 
-  // Si no hay portafolio seleccionado
-  if (!portfolio) {
+  // Renderizado condicional para cuando no hay datos
+  if (!isPortfolioMode && !isAdminMode) {
     return (
       <div className="admin-portfolios-container">
         <div className="empty-state">
@@ -248,6 +279,37 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
             description="No hay portafolio seleccionado"
             image={Empty.PRESENTED_IMAGE_SIMPLE}
           />
+          <Button 
+            type="primary" 
+            onClick={() => navigate('/dashboard/admin/portfolios')}
+            style={{ marginTop: 16 }}
+          >
+            Seleccionar Portafolio
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  // Si está en modo administrador sin portafolio y no hay programas asignados
+  if (!isPortfolioMode && isAdminMode && programs.length === 0 && !pageLoading) {
+    return (
+      <div className="admin-portfolios-container">
+        <div className="empty-state">
+          <Empty
+            description="No tienes programas asignados"
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+          />
+          <Typography.Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
+            Los programas a los que tienes acceso a través de proyectos aparecerán aquí
+          </Typography.Text>
+          <Button 
+            type="primary" 
+            onClick={() => navigate('/dashboard/admin/portfolios')}
+            style={{ marginTop: 16 }}
+          >
+            Seleccionar Portafolio
+          </Button>
         </div>
       </div>
     );
@@ -260,36 +322,46 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
           Programas
         </Title>
         <div className="portfolio-breadcrumb">
-          <Typography type="secondary">
-            Portafolio: <strong>{portfolio.nombre}</strong>
-          </Typography>
+          {isPortfolioMode ? (
+            <Typography type="secondary">
+              Portafolio: <strong>{portfolio.nombre}</strong>
+            </Typography>
+          ) : (
+            <Typography type="secondary">
+              <strong>Mis Programas Asignados</strong>
+            </Typography>
+          )}
         </div>
       </div>
 
       <div className="portfolios-controls">
         <Row gutter={[16, 16]} align="middle">
           <Col xs={24} md={16} lg={18}>
-            <Input
-              placeholder="Buscar programas por nombre..."
-              prefix={<SearchOutlined />}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="search-input"
-              size="large"
-              allowClear
-            />
+            {isPortfolioMode && (
+              <Input
+                placeholder="Buscar programas por nombre..."
+                prefix={<SearchOutlined />}
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="search-input"
+                size="large"
+                allowClear
+              />
+            )}
           </Col>
           <Col xs={24} md={8} lg={6}>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={handleOpenCreateModal}
-              className="create-button"
-              size="large"
-              block
-            >
-              Crear Programa
-            </Button>
+            {isPortfolioMode && (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={handleOpenCreateModal}
+                className="create-button"
+                size="large"
+                block
+              >
+                Crear Programa
+              </Button>
+            )}
           </Col>
         </Row>
       </div>
@@ -302,7 +374,7 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
         ) : programs.length === 0 ? (
           <div className="empty-state">
             <Empty
-              description={searchTerm ? "No se encontraron programas que coincidan con la búsqueda" : "No hay programas creados en este portafolio"}
+              description={searchTerm ? "No se encontraron programas que coincidan con la búsqueda" : "No hay programas disponibles"}
               image={Empty.PRESENTED_IMAGE_SIMPLE}
             />
           </div>
@@ -375,10 +447,11 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
                             <strong>Administrador:</strong> {program.administrador_nombre}
                           </div>
                         )}
-                        <div className="portfolio-admin">
-                          <strong>Portafolio:</strong> {program.portafolio_nombre || portfolio.nombre}
-                        </div>
-                        {/* ...dentro del Card de Programas */}
+                        {program.portafolio_nombre && (
+                          <div className="portfolio-admin">
+                            <strong>Portafolio:</strong> {program.portafolio_nombre}
+                          </div>
+                        )}
                         <div className="portfolio-type">
                           <strong>Tipo de Proyectos:</strong> {program.tipo_proyecto_programa || 'No definido'}
                         </div>
@@ -389,7 +462,7 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
               </Row>
             </div>
 
-            {totalItems > pageSize && (
+            {totalItems > pageSize && isPortfolioMode && (
               <div className="pagination-container" style={{ textAlign: 'center', marginTop: '20px' }}>
                 <Pagination
                   current={currentPage}
@@ -414,7 +487,7 @@ const AdminProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
         footer={null}
         className="portfolio-modal"
         width={550}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form
           form={form}

@@ -10,7 +10,8 @@ const {
   getProjectsWithPendingTasks,
   getPendingDocuments,
   getScheduledMeetings,
-  getKPIsByPeriod
+  getKPIsByPeriod,
+  getProjectsProgress
 } = require('../controllers/superadminMetricsController');
 const authMiddleware = require('../middlewares/authMiddleware');
 const { checkRole } = require('../middlewares/roleMiddleware');
@@ -19,7 +20,7 @@ const router = express.Router();
 
 // Todas las rutas requieren autenticación y rol de Superadministrador
 router.use(authMiddleware);
-router.use(checkRole(['Superadministrador']));
+router.use(checkRole(['Superadministrador', 'Administrador'])); // Permitir también a Administradores para supervisión global
 
 // Resumen general global
 router.get('/summary', getGeneralSummary);
@@ -50,5 +51,8 @@ router.get('/scheduled-meetings', getScheduledMeetings);
 
 // KPIs por período (global)
 router.get('/kpis', getKPIsByPeriod);
+
+// NEW: Ruta para obtener el progreso de proyectos (global)
+router.get('/projects-progress', getProjectsProgress);
 
 module.exports = router;

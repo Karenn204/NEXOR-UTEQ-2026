@@ -1,28 +1,15 @@
 // File: frontend/src/services/documentService.js
-import axios from 'axios';
+import api from './axiosConfig';
 
-const API_BASE_URL = 'http://localhost:3000/api/v1';
-
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 30000,
-});
-
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+// NEW: Eliminadas las líneas de creación de axios (API_BASE_URL, create, interceptor)
+// NEW: Todo esto ahora se maneja desde axiosConfig.js
+// NEW: El timeout de 30000 se mantiene en axiosConfig.js (puedes ajustarlo allí)
 
 const documentService = {
   // Obtener usuarios involucrados en el proyecto para asignar como firmantes
   getProjectUsers: async (projectId) => {
     try {
+      // NEW: Usa api de axiosConfig (token se agrega automáticamente)
       const response = await api.get(`/documents/project-users/${projectId}`);
       return response.data;
     } catch (error) {
@@ -32,17 +19,25 @@ const documentService = {
   },
 
   // Subir nuevo documento con firmantes
-  uploadDocument: async (formData) => {
+uploadDocument: async (formData) => {
     try {
-      const response = await api.post('/documents/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      return response.data;
+        // NEW: Validar que si es colaborador, tenga taskId
+        const user = JSON.parse(localStorage.getItem('user'));
+        const taskId = formData.get('id_tarea');
+        
+        if (user?.nombre_rol === 'Colaborador' && !taskId) {
+            throw new Error('Los colaboradores deben seleccionar una tarea asignada');
+        }
+        
+        const response = await api.post('/documents/upload', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return response.data;
     } catch (error) {
-      const message = error.response?.data?.message || 'Error al subir documento';
-      throw new Error(message);
+        const message = error.response?.data?.message || error.message;
+        throw new Error(message);
     }
-  },
+},
 
   // Subir nueva versión de documento existente
   uploadNewVersion: async (formData) => {
@@ -79,6 +74,17 @@ const documentService = {
     }
   },
 
+// NEW: Actualizar firmantes de una versión existente (sin crear nueva versión)
+updateVersionFirmantes: async (versionId, data) => {
+    try {
+        const response = await api.put(`/documents/versions/${versionId}/firmantes`, data);
+        return response.data;
+    } catch (error) {
+        const message = error.response?.data?.message || error.message;
+        throw new Error(message);
+    }
+},
+
   // Firmar documento
   signDocument: async (versionId, signatureData) => {
     try {
@@ -107,6 +113,17 @@ const documentService = {
       throw new Error(message);
     }
   },
+
+  // NEW: Eliminar documento
+deleteDocument: async (documentId) => {
+  try {
+    const response = await api.delete(`/documents/${documentId}`);
+    return response.data;
+  } catch (error) {
+    const message = error.response?.data?.message || 'Error al eliminar documento';
+    throw new Error(message);
+  }
+},
 
   // Obtener historial de versiones
   getVersionHistory: async (documentId) => {

@@ -1,0 +1,204 @@
+/* Contenedor principal */
+.lider-portfolios-container {
+    padding: 24px;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    animation: fadeIn 0.6s ease-out;
+}
+
+/* Animaciones */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Header */
+.portfolios-header {
+    text-align: center;
+    margin-bottom: 40px;
+    animation: slideDown 0.8s ease-out;
+}
+
+.portfolios-title {
+    background: linear-gradient(45deg, #667eea, #764ba2);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+    font-size: 3rem !important;
+}
+
+/* Breadcrumb */
+.portfolio-breadcrumb {
+    margin-top: 10px;
+    padding: 8px 16px;
+    background: #f5f5f5;
+    border-radius: 6px;
+}
+
+/* Controles */
+.portfolios-controls {
+    margin-bottom: 24px;
+    animation: slideUp 0.8s ease-out;
+}
+
+.search-input {
+    border-radius: 10px;
+    transition: all 0.3s ease;
+}
+
+.search-input:hover {
+    transform: translateY(-2px);
+}
+
+/* Grid */
+.portfolios-grid {
+    animation: slideUp 0.8s ease-out;
+}
+
+/* Card */
+.portfolio-card {
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+    transition: all 0.3s ease;
+    border: none;
+}
+
+.portfolio-card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 15px 35px rgba(0,0,0,0.15);
+}
+
+/* Header de card */
+.portfolio-card .ant-card-head {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    border: none;
+}
+
+.card-title {
+    text-align: center;
+}
+
+.portfolio-name {
+    color: white;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Contenido */
+.card-content {
+    min-height: 130px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.portfolio-description {
+    color: #666;
+    font-size: 0.95rem;
+    margin-bottom: 12px;
+}
+
+.portfolio-date {
+    font-size: 0.8rem;
+    color: #999;
+    border-top: 1px solid #eee;
+    padding-top: 8px;
+}
+
+.portfolio-lider,
+.portfolio-type {
+    font-size: 0.85rem;
+    color: #555;
+    margin-top: 4px;
+}
+
+/* ACCIONES */
+.portfolio-card .ant-card-actions {
+    display: flex;
+    justify-content: center;
+    background: #fafafa;
+    border-top: 1px solid #eee;
+}
+
+.portfolio-card .ant-card-actions > li {
+    flex: none;
+    width: auto;
+}
+
+/* Botón */
+.action-button {
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-weight: 500;
+    transition: all 0.2s ease;
+}
+
+/* Botón abrir destacado */
+.open-button {
+    background: linear-gradient(45deg, #1890ff, #096dd9);
+    color: white;
+}
+
+.open-button:hover {
+    transform: scale(1.08);
+    box-shadow: 0 6px 20px rgba(24,144,255,0.4);
+}
+
+/* Estado vacío */
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+}
+
+/* Paginación */
+.pagination-container {
+    margin-top: 20px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .portfolios-title {
+        font-size: 2.2rem !important;
+    }
+
+    .portfolio-card {
+        margin-bottom: 16px;
+    }
+}
+
+@media (max-width: 576px) {
+    .action-button span:last-child {
+        display: none;
+    }
+}

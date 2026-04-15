@@ -9,7 +9,10 @@ const {
     deleteProjectController,
     assignUserToProjectController,
     removeUserFromProjectController,
-    getProjectUsersController
+    getProjectUsersController,
+    // NEW: Importar nuevas funciones
+    getProjectsRiskByDueDates,
+    getProjectsRiskForDashboard
 } = require('../controllers/projectController');
 const { handleValidationErrors } = require('../middlewares/validationMiddleware');
 const authMiddleware = require('../middlewares/authMiddleware');
@@ -19,7 +22,23 @@ const router = express.Router();
 
 // Middleware para proteger todas las rutas
 router.use(authMiddleware);
-router.use(checkRole(['Superadministrador', 'Administrador']));
+router.use(checkRole(['Superadministrador', 'Administrador', 'Lider', 'Colaborador', 'Cliente']));
+
+// ==================== IMPORTANTE: LAS RUTAS ESPECÍFICAS DEBEN IR ANTES DE LAS RUTAS CON PARÁMETROS ====================
+
+// NEW: Ruta para análisis de riesgo por fechas de tareas (DEBE IR ANTES DE /:id)
+router.get(
+    '/risk-analysis',
+    getProjectsRiskByDueDates
+);
+
+// NEW: Ruta específica para dashboard (DEBE IR ANTES DE /:id)
+router.get(
+    '/risk-dashboard',
+    getProjectsRiskForDashboard
+);
+
+// ==================== RUTAS CON PARÁMETROS (VAN DESPUÉS) ====================
 
 // Validaciones reutilizables
 const validateProject = [
@@ -36,10 +55,6 @@ const validateProject = [
         .optional()
         .isIn(['Activo', 'Finalizado', 'Cancelado'])
         .withMessage('Estatus debe ser Activo, Finalizado o Cancelado'),
-    body('nivel_riesgo')
-        .optional()
-        .isIn(['Nulo', 'Bajo', 'Medio', 'Alto'])
-        .withMessage('Nivel de riesgo debe ser Nulo, Bajo, Medio o Alto'),
     body('id_programa')
         .optional()
         .isInt({ min: 1 })
@@ -66,10 +81,6 @@ const validateProjectUpdate = [
         .optional()
         .isIn(['Activo', 'Finalizado', 'Cancelado'])
         .withMessage('Estatus debe ser Activo, Finalizado o Cancelado'),
-    body('nivel_riesgo')
-        .optional()
-        .isIn(['Nulo', 'Bajo', 'Medio', 'Alto'])
-        .withMessage('Nivel de riesgo debe ser Nulo, Bajo, Medio o Alto'),
     body('id_programa')
         .optional()
         .isInt({ min: 1 })
@@ -81,7 +92,7 @@ const validateProjectUpdate = [
     handleValidationErrors
 ];
 
-// Rutas
+// Rutas con filtros (GET /)
 router.get('/',
     query('page').optional().isInt({ min: 1 }).withMessage('Página debe ser un número mayor a 0'),
     query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Límite debe ser entre 1 y 100'),
@@ -89,13 +100,13 @@ router.get('/',
     query('programa').optional().isInt({ min: 1 }).withMessage('Programa debe ser un número válido'),
     query('administrador').optional().isInt({ min: 1 }).withMessage('Administrador debe ser un número válido'),
     query('estatus').optional().isIn(['Activo', 'Finalizado', 'Cancelado']).withMessage('Estatus inválido'),
-    query('nivel_riesgo').optional().isIn(['Nulo', 'Bajo', 'Medio', 'Alto']).withMessage('Nivel de riesgo inválido'),
-    query('sortBy').optional().isIn(['fecha_creacion', 'nombre', 'estatus', 'nivel_riesgo']).withMessage('Campo de ordenamiento inválido'),
+    query('sortBy').optional().isIn(['fecha_creacion', 'nombre', 'estatus']).withMessage('Campo de ordenamiento inválido'),
     query('sortOrder').optional().isIn(['ASC', 'DESC']).withMessage('Orden debe ser ASC o DESC'),
     handleValidationErrors,
     getAllProjects
 );
 
+// Ruta GET /:id - DEBE IR DESPUÉS de las rutas específicas
 router.get('/:id',
     param('id').isInt({ min: 1 }).withMessage('ID debe ser un número válido'),
     handleValidationErrors,
@@ -119,103 +130,92 @@ router.delete('/:id',
     deleteProjectController
 );
 
-// Rutas para asignación de usuarios a proyectos ===============================================================
-
-// Validaciones para asignación de usuarios
+// Rutas para asignación de usuarios a proyectos
 const validateUserAssignment = [
-  body('userId')
-    .isInt({ min: 1 })
-    .withMessage('ID de usuario debe ser un número válido'),
-  body('roleId')
-    .isInt({ min: 1 })
-    .withMessage('ID de rol debe ser un número válido')
-    .custom((value) => {
-      // Solo permitir roles de Colaborador (3) y Cliente (4)
-      if (value !== 2 && value !== 3 && value !== 4) {
-        throw new Error('Solo se pueden asignar roles de Admin, Colaborador o Cliente');
-      }
-      return true;
-    }),
-  handleValidationErrors
+    body('userId')
+        .isInt({ min: 1 })
+        .withMessage('ID de usuario debe ser un número válido'),
+    body('roleId')
+        .isInt({ min: 1 })
+        .withMessage('ID de rol debe ser un número válido')
+        .custom((value) => {
+            if (value !== 2 && value !== 3 && value !== 4) {
+                throw new Error('Solo se pueden asignar roles de Admin, Colaborador o Cliente');
+            }
+            return true;
+        }),
+    handleValidationErrors
 ];
 
 // Rutas para gestión de usuarios en proyectos
 router.get('/:projectId/members',
-  param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto debe ser un número válido'),
-  handleValidationErrors,
-  getProjectUsersController
+    param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto debe ser un número válido'),
+    handleValidationErrors,
+    getProjectUsersController
 );
 
 router.post('/:projectId/members',
-  param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto debe ser un número válido'),
-  validateUserAssignment,
-  assignUserToProjectController
+    param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto debe ser un número válido'),
+    validateUserAssignment,
+    assignUserToProjectController
 );
 
 router.delete('/:projectId/members/:userId',
-  param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto debe ser un número válido'),
-  param('userId').isInt({ min: 1 }).withMessage('ID de usuario debe ser un número válido'),
-  handleValidationErrors,
-  removeUserFromProjectController
+    param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto debe ser un número válido'),
+    param('userId').isInt({ min: 1 }).withMessage('ID de usuario debe ser un número válido'),
+    handleValidationErrors,
+    removeUserFromProjectController
 );
 
-// Rutas de tareas =======================================================================================
-
+// Rutas de tareas
 const {
-  getProjectTasksController,
-  createTaskController,
-  updateTaskController,
-  deleteTaskController
+    getProjectTasksController,
+    createTaskController,
+    updateTaskController,
+    deleteTaskController
 } = require('../controllers/taskController');
 
-// Obtener tareas de un proyecto
 router.get('/:projectId/tasks',
-  param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto inválido'),
-  handleValidationErrors,
-  getProjectTasksController
+    param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto inválido'),
+    handleValidationErrors,
+    getProjectTasksController
 );
 
-// Crear tarea en un proyecto
 router.post('/:projectId/tasks',
-  param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto inválido'),
-  body('nombre').isLength({ min: 1, max: 255 }).withMessage('Nombre requerido y máximo 255 caracteres'),
-  body('descripcion').optional().isLength({ max: 1000 }),
-  body('prioridad').isIn(['Baja', 'Media', 'Alta']).withMessage('Prioridad inválida'),
-  body('estatus').isIn(['Pendiente', 'En Proceso', 'Completada']),
-  body('nivelRiesgo').isIn(['Nulo', 'Bajo', 'Medio', 'Alto']),
-  body('faseCicloVida').isIn(['Inicio', 'Planeacion', 'Ejecucion', 'Monitoreo y Control', 'Cierre']),
-  body('fechaInicio').isISO8601().toDate(),
-  body('fechaVencimiento').isISO8601().toDate(),
-  body('usuarioAsignado').isInt({ min: 1 }).withMessage('ID de usuario asignado inválido'),
-  handleValidationErrors,
-  createTaskController
+    param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto inválido'),
+    body('nombre').isLength({ min: 1, max: 255 }).withMessage('Nombre requerido'),
+    body('prioridad').isIn(['Baja', 'Media', 'Alta']).withMessage('Prioridad inválida'),
+    body('estatus').isIn(['Pendiente', 'En Proceso', 'Completada']),
+    body('nivelRiesgo').isIn(['Nulo', 'Bajo', 'Medio', 'Alto']),
+    body('faseCicloVida').isIn(['Inicio', 'Planeacion', 'Ejecucion', 'Monitoreo y Control', 'Cierre']),
+    body('fechaInicio').isISO8601().toDate(),
+    body('fechaVencimiento').isISO8601().toDate(),
+    body('usuarioAsignado').isInt({ min: 1 }).withMessage('ID de usuario asignado inválido'),
+    handleValidationErrors,
+    createTaskController
 );
 
-// Actualizar tarea
 router.put('/:projectId/tasks/:taskId',
-  param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto inválido'),
-  param('taskId').isInt({ min: 1 }).withMessage('ID de tarea inválido'),
-  body('nombre').optional().isLength({ min: 1, max: 255 }),
-  body('descripcion').optional().isLength({ max: 1000 }),
-  body('prioridad').optional().isIn(['Baja', 'Media', 'Alta']),
-  body('estatus').optional().isIn(['Pendiente', 'En Proceso', 'Completada']),
-  body('nivelRiesgo').optional().isIn(['Nulo', 'Bajo', 'Medio', 'Alto']),
-  body('faseCicloVida').optional().isIn(['Inicio', 'Planeacion', 'Ejecucion', 'Monitoreo y Control', 'Cierre']),
-  body('fechaInicio').optional().isISO8601(),
-  body('fechaVencimiento').optional().isISO8601(),
-  body('usuarioAsignado').optional().isInt({ min: 1 }),
-  handleValidationErrors,
-  updateTaskController
+    param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto inválido'),
+    param('taskId').isInt({ min: 1 }).withMessage('ID de tarea inválido'),
+    body('nombre').optional().isLength({ min: 1, max: 255 }),
+    body('descripcion').optional().isLength({ max: 1000 }),
+    body('prioridad').optional().isIn(['Baja', 'Media', 'Alta']),
+    body('estatus').optional().isIn(['Pendiente', 'En Proceso', 'Completada']),
+    body('nivelRiesgo').optional().isIn(['Nulo', 'Bajo', 'Medio', 'Alto']),
+    body('faseCicloVida').optional().isIn(['Inicio', 'Planeacion', 'Ejecucion', 'Monitoreo y Control', 'Cierre']),
+    body('fechaInicio').optional().isISO8601(),
+    body('fechaVencimiento').optional().isISO8601(),
+    body('usuarioAsignado').optional().isInt({ min: 1 }),
+    handleValidationErrors,
+    updateTaskController
 );
 
-// Eliminar tarea
 router.delete('/:projectId/tasks/:taskId',
-  param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto inválido'),
-  param('taskId').isInt({ min: 1 }).withMessage('ID de tarea inválido'),
-  handleValidationErrors,
-  deleteTaskController
+    param('projectId').isInt({ min: 1 }).withMessage('ID de proyecto inválido'),
+    param('taskId').isInt({ min: 1 }).withMessage('ID de tarea inválido'),
+    handleValidationErrors,
+    deleteTaskController
 );
-
-
 
 module.exports = router;

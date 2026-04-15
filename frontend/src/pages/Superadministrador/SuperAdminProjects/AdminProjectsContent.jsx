@@ -35,7 +35,6 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
     const [selectedUsers, setSelectedUsers] = useState([]);
     const [projectTypes, setProjectTypes] = useState([]);
 
-
     // Paginación
     const [currentPage, setCurrentPage] = useState(1);
     const [totalItems, setTotalItems] = useState(0);
@@ -76,6 +75,7 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
             const filters = search ? { search, programa: program.id } : { programa: program.id };
             const response = await projectService.getProjects(page, pageSize, filters);
 
+            // NEW: Ahora response.data contiene projectsWithUsers con nivel_riesgo calculado desde backend
             setProjects(response.data || []);
             setTotalItems(response.pagination?.totalItems || 0);
             setCurrentPage(page);
@@ -126,16 +126,16 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
         projectTypeService.getProjectTypes().then(setProjectTypes).catch(() => setProjectTypes([]));
     }, []);
 
-
     // Funciones de gestión de proyectos
     const handleCreateProject = async (values) => {
         setLoading(true);
         try {
+            // NEW: Eliminado nivel_riesgo del objeto - ahora se calcula automáticamente en backend
             const projectData = {
                 nombre: values.nombre,
                 descripcion: values.descripcion,
                 estatus: values.estatus,
-                nivel_riesgo: values.nivel_riesgo,
+                // nivel_riesgo: values.nivel_riesgo, // ELIMINADO - riesgo calculado backend
                 id_programa: program.id,
                 id_administrador: user.id_rol,
                 id_tipo_proyecto: program.id_tipo_proyecto_programa || null
@@ -166,6 +166,7 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
     const handleEditProject = async (projectId, values) => {
         setLoading(true);
         try {
+            // NEW: values ya no contiene nivel_riesgo porque se eliminó del formulario
             await projectService.updateProject(projectId, values);
 
             // Obtener usuarios actuales del proyecto
@@ -221,7 +222,7 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
             nombre: project.nombre,
             descripcion: project.descripcion,
             estatus: project.estatus,
-            nivel_riesgo: project.nivel_riesgo,
+            nivel_riesgo: project.nivel_riesgo, // NEW: Ahora viene calculado del backend
             id_programa: project.id_programa,
             programa_nombre: project.programa_nombre
         };
@@ -247,11 +248,12 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
 
     const handleOpenEditModal = async (project) => {
         setEditingProject(project);
+        // NEW: Eliminado nivel_riesgo del setFieldsValue - ya no es editable
         form.setFieldsValue({
             nombre: project.nombre,
             descripcion: project.descripcion,
             estatus: project.estatus,
-            nivel_riesgo: project.nivel_riesgo,
+            // nivel_riesgo: project.nivel_riesgo, // ELIMINADO - riesgo calculado backend
             miembros: project.miembros ? project.miembros.map(miembro => miembro.id_usuario) : []
         });
 
@@ -308,13 +310,13 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
         return statusColors[status] || 'default';
     };
 
-    // Obtener color según nivel de riesgo
+    // NEW: Función actualizada para incluir todos los niveles de riesgo del backend
     const getRiskColor = (risk) => {
         const riskColors = {
+            'Nulo': 'default',    // NEW: Añadido nivel Nulo con color gris
             'Bajo': 'green',
             'Medio': 'orange',
-            'Alto': 'red',
-            'Crítico': 'magenta'
+            'Alto': 'red'
         };
         return riskColors[risk] || 'default';
     };
@@ -451,6 +453,7 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                                                     <Tag color={getStatusColor(project.estatus)}>
                                                         {project.estatus}
                                                     </Tag>
+                                                    {/* NEW: El riesgo ahora viene calculado del backend automáticamente */}
                                                     <Tag color={getRiskColor(project.nivel_riesgo)}>
                                                         Riesgo: {project.nivel_riesgo}
                                                     </Tag>
@@ -483,7 +486,6 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                                                         <Text type="secondary">Sin miembros asignados</Text>
                                                     )}
                                                 </div>
-
                                             </div>
                                         </Card>
                                     </Col>
@@ -508,7 +510,7 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                 )}
             </div>
 
-            {/* Modal para crear/editar proyecto */}
+            {/* Modal para crear/editar proyecto - NEW: Eliminado campo de nivel_riesgo */}
             <Modal
                 title={editingProject ? 'Editar Proyecto' : 'Crear Nuevo Proyecto'}
                 open={modalVisible}
@@ -516,7 +518,7 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                 footer={null}
                 className="portfolio-modal"
                 width={700}
-                destroyOnClose
+                destroyOnHidden
             >
                 <Form
                     form={form}
@@ -554,8 +556,9 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                         />
                     </Form.Item>
 
+                    {/* NEW: Eliminado el campo de Nivel de Riesgo - ahora se calcula automáticamente en backend */}
                     <Row gutter={16}>
-                        <Col span={12}>
+                        <Col span={24}>
                             <Form.Item
                                 label="Estatus"
                                 name="estatus"
@@ -566,21 +569,6 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                                     <Option value="Activo">Activo</Option>
                                     <Option value="Finalizado">Finalizado</Option>
                                     <Option value="Cancelado">Cancelado</Option>
-                                </Select>
-                            </Form.Item>
-                        </Col>
-                        <Col span={12}>
-                            <Form.Item
-                                label="Nivel de Riesgo"
-                                name="nivel_riesgo"
-                                initialValue="Bajo"
-                                rules={[{ required: true, message: 'Por favor selecciona el nivel de riesgo' }]}
-                            >
-                                <Select size="large">
-                                    <Option value="Nulo">Nulo</Option>
-                                    <Option value="Bajo">Bajo</Option>
-                                    <Option value="Medio">Medio</Option>
-                                    <Option value="Alto">Alto</Option>
                                 </Select>
                             </Form.Item>
                         </Col>
@@ -602,7 +590,6 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                                     <Avatar size="small" icon={<UserOutlined />} style={{ marginRight: 8 }} />
                                     {user.nombre} {user.apellido}
                                 </Option>
-
                             ))}
                         </Select>
                     </Form.Item>
@@ -614,7 +601,6 @@ const AdminProjectsContent = ({ selectedProgram, onProjectSelect }) => {
                             readOnly
                         />
                     </Form.Item>
-
 
                     <Form.Item className="form-actions">
                         <Space size="middle">

@@ -1,0 +1,14 @@
+// File: src/pages/Lider/LiderDocuments/Documents.jsx
+import React from "react";
+import LiderLayout from "../../../layouts/LiderLayout";
+import DocumentsContent from "./LDocumentsContent";
+
+const Documents = () => {
+    return (
+        <LiderLayout>
+            <DocumentsContent />
+        </LiderLayout>
+    );
+};
+
+export default Documents;

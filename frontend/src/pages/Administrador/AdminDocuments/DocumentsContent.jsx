@@ -46,6 +46,9 @@ const DocumentsContent = ({ userRole: _userRole, userId: _userId, projectUsers: 
   const [versionHistory, setVersionHistory] = useState([]);
   const [selectedVersionDoc, setSelectedVersionDoc] = useState(null);
 
+  // NEW: Gráfica de Documentos Firmados/No Firmados
+  const [documentsStats, setDocumentsStats] = useState({ firmados: 0, noFirmados: 0 }); 
+
   // Modal states
   const [modals, setModals] = useState({
     upload: false,
@@ -105,6 +108,12 @@ const DocumentsContent = ({ userRole: _userRole, userId: _userId, projectUsers: 
     try {
       const res = await documentService.getDocumentsByProject(project.id);
       setDocuments(res.data || []);
+
+    // NEW: Calcular estadísticas Gráfica
+    const firmados = docs.filter(doc => doc.estatus === 'Firmado').length;
+    const noFirmados = docs.filter(doc => doc.estatus !== 'Firmado').length;
+    setDocumentsStats({ firmados, noFirmados });
+
     } catch (e) {
       message.error(e.message);
     }
@@ -140,10 +149,20 @@ const DocumentsContent = ({ userRole: _userRole, userId: _userId, projectUsers: 
   }, [documents, filters]);
 
   // --- Progress de Firmantes ---
+  // NEW: Versión corregida con más logs
   const fetchFirmantesProgress = (versionId) => {
-    const doc = documents.find(d => d.version_id === versionId);
-    if (!doc || !doc.firmantes) return { signed: 0, total: 0 };
-    return { signed: doc.firmados || 0, total: doc.total_firmantes || 0 };
+    const doc = documents.find((d) => d.version_id === versionId);
+
+    if (!doc) {
+      console.log("❌ Documento no encontrado para version_id:", versionId);
+      return { signed: 0, total: 0 };
+    }
+
+    // NEW: Asegurar que los valores son números
+    const total = parseInt(doc.total_firmantes) || 0;
+    const signed = parseInt(doc.firmados) || 0;
+
+    return { signed, total };
   };
 
   // --- Modals ---
@@ -545,6 +564,53 @@ const DocumentsContent = ({ userRole: _userRole, userId: _userId, projectUsers: 
           </Col>
         </Row>
       </Card>
+
+{/* NEW: Gráfica de Documentos Firmados/No Firmados */}
+<Card 
+  size="small" 
+  style={{ marginBottom: 20, background: '#f5f5f5' }}
+>
+  <Row gutter={16} align="middle">
+    <Col xs={24} sm={12}>
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ fontSize: '14px', color: '#666' }}>Documentos Firmados</div>
+        <div style={{ fontSize: '36px', fontWeight: 'bold', color: '#52c41a' }}>
+          {documentsStats.firmados}
+        </div>
+        <Progress 
+          percent={documentsStats.firmados + documentsStats.noFirmados > 0 
+            ? (documentsStats.firmados / (documentsStats.firmados + documentsStats.noFirmados)) * 100 
+            : 0}
+          strokeColor="#52c41a"
+          showInfo={false}
+          size="small"
+        />
+      </div>
+    </Col>
+    <Col xs={24} sm={12}>
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ fontSize: '14px', color: '#666' }}>Documentos No Firmados</div>
+        <div style={{ fontSize: '36px', fontWeight: 'bold', color: '#ff4d4f' }}>
+          {documentsStats.noFirmados}
+        </div>
+        <Progress 
+          percent={documentsStats.firmados + documentsStats.noFirmados > 0 
+            ? (documentsStats.noFirmados / (documentsStats.firmados + documentsStats.noFirmados)) * 100 
+            : 0}
+          strokeColor="#ff4d4f"
+          showInfo={false}
+          size="small"
+        />
+      </div>
+    </Col>
+  </Row>
+  <Divider style={{ margin: '12px 0' }} />
+  <div style={{ textAlign: 'center' }}>
+    <Typography.Text strong>
+  Total: {documentsStats.firmados + documentsStats.noFirmados} documentos
+</Typography.Text>
+  </div>
+</Card>
 
       {/* Tabla principal */}
       <Table

@@ -140,10 +140,21 @@ const DocumentsContent = ({ userRole: _userRole, userId: _userId, projectUsers: 
   }, [documents, filters]);
 
   // --- Progress de Firmantes ---
+  // --- Progress de Firmantes ---
+  // NEW: Versión corregida con más logs
   const fetchFirmantesProgress = (versionId) => {
-    const doc = documents.find(d => d.version_id === versionId);
-    if (!doc || !doc.firmantes) return { signed: 0, total: 0 };
-    return { signed: doc.firmados || 0, total: doc.total_firmantes || 0 };
+    const doc = documents.find((d) => d.version_id === versionId);
+
+    if (!doc) {
+      console.log("❌ Documento no encontrado para version_id:", versionId);
+      return { signed: 0, total: 0 };
+    }
+
+    // NEW: Asegurar que los valores son números
+    const total = parseInt(doc.total_firmantes) || 0;
+    const signed = parseInt(doc.firmados) || 0;
+
+    return { signed, total };
   };
 
   // --- Modals ---

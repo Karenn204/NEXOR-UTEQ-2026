@@ -1,27 +1,8 @@
 //File: frontend/src/services/programService.js
-import axios from 'axios';
+import api from './axiosConfig';
 
-const API_BASE_URL = 'http://localhost:3000/api/v1';
-
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 10000,
-  headers: {
-    'Content-Type': 'application/json'
-  }
-});
-
-// Interceptor para incluir token
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+// NEW: Eliminadas las líneas de creación de axios (API_BASE_URL, create, interceptor)
+// NEW: Todo esto ahora se maneja desde axiosConfig.js
 
 const programService = {
   // Obtener todos los programas con paginación y filtros
@@ -33,6 +14,7 @@ const programService = {
         ...filters
       });
 
+      // NEW: Usa api de axiosConfig (token se agrega automáticamente)
       const response = await api.get(`/programs?${params}`);
       return response.data;
     } catch (error) {
@@ -98,6 +80,28 @@ const programService = {
       return response.data;
     } catch (error) {
       const message = error.response?.data?.message || error.message || 'Error al eliminar programa';
+      throw new Error(message);
+    }
+  },
+
+  // NEW: Obtener programas por ID de usuario
+  getProgramsByUserId: async (userId) => {
+    try {
+      const response = await api.get(`/programs/user/${userId}`);
+      return response.data;
+    } catch (error) {
+      const message = error.response?.data?.message || error.message || 'Error al obtener programas del usuario';
+      throw new Error(message);
+    }
+  },
+
+  // NEW: Obtener programas del usuario autenticado
+  getMyPrograms: async () => {
+    try {
+      const response = await api.get('/programs/my-programs');
+      return response.data;
+    } catch (error) {
+      const message = error.response?.data?.message || error.message || 'Error al obtener tus programas';
       throw new Error(message);
     }
   }

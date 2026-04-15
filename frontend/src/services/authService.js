@@ -1,28 +1,5 @@
 // File: frontend/src/services/authService.js
-import axios from 'axios';
-
-const API_BASE_URL = 'http://localhost:3000/api/v1';
-
-// Configurar axios
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 10000,
-  headers: {
-    'Content-Type': 'application/json'
-  }
-});
-
-// Interceptor para incluir token
-api.interceptors.request.use(
-  (config) => {
-    const token = authService.getToken();
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+import api from './axiosConfig';
 
 const authService = {
 
@@ -33,14 +10,19 @@ const authService = {
       const response = await api.post('/auth/login', credentials);
       const data = response.data;
 
-      // Guardar token en localStorage
+      // Guardar token en localStorage Y sessionStorage
       if (data.data.token) {
+        // ✅ Guardar en localStorage
         localStorage.setItem('token', data.data.token);
         localStorage.setItem('user', JSON.stringify(data.data.user));
+        
+        // ✅ NUEVO: Guardar también en sessionStorage como respaldo
+        sessionStorage.setItem('token', data.data.token);
+        sessionStorage.setItem('user', JSON.stringify(data.data.user));
 
-        // Log para verificar guardado
-        console.log('Token guardado:', data.data.token);
-        console.log('User guardado:', data.data.user);
+        console.log('✅ Token guardado en localStorage y sessionStorage');
+        console.log('Token:', data.data.token);
+        console.log('User:', data.data.user);
       }
 
       return data;
@@ -51,16 +33,37 @@ const authService = {
   },
 
   logout: () => {
+    // ✅ Limpiar ambos storages
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('user');
   },
 
   getToken: () => {
-    return localStorage.getItem('token');
+    // ✅ Intentar obtener de localStorage, si no, de sessionStorage
+    let token = localStorage.getItem('token');
+    if (!token) {
+      token = sessionStorage.getItem('token');
+      if (token) {
+        console.log('🔄 Token recuperado de sessionStorage');
+        // Restaurar en localStorage
+        localStorage.setItem('token', token);
+      }
+    }
+    return token;
   },
 
   getUser: () => {
-    const user = localStorage.getItem('user');
+    // ✅ Intentar obtener de localStorage, si no, de sessionStorage
+    let user = localStorage.getItem('user');
+    if (!user) {
+      user = sessionStorage.getItem('user');
+      if (user) {
+        console.log('🔄 User recuperado de sessionStorage');
+        localStorage.setItem('user', user);
+      }
+    }
     return user ? JSON.parse(user) : null;
   },
 
@@ -146,7 +149,6 @@ const authService = {
       throw new Error(message);
     }
   }
-
 
 };
 

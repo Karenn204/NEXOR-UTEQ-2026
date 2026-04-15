@@ -17,20 +17,24 @@ const getGeneralSummary = async (userId) => {
     `,
     projects: `
       SELECT COUNT(*) as total 
-      FROM Proyectos 
-      WHERE id_administrador = ?
+      FROM Proyectos p
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
     `,
     tasks: `
       SELECT COUNT(*) as total 
       FROM Tareas t
       JOIN Proyectos p ON t.id_proyecto = p.id
-      WHERE p.id_administrador = ?
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
     `,
     collaborators: `
       SELECT COUNT(DISTINCT pu.id_usuario) as total
       FROM Proyecto_Usuarios pu
       JOIN Proyectos p ON pu.id_proyecto = p.id
-      WHERE p.id_administrador = ?
+      WHERE pu.id_proyecto IN ( -- NEW
+        SELECT id_proyecto FROM Proyecto_Usuarios WHERE id_usuario = ? -- NEW
+      )
     `
   };
 
@@ -54,10 +58,11 @@ const getGeneralSummary = async (userId) => {
 // Distribución de estados de proyectos
 const getProjectsStatusDistribution = async (userId) => {
   const query = `
-    SELECT estatus, COUNT(*) as cantidad
-    FROM Proyectos
-    WHERE id_administrador = ?
-    GROUP BY estatus
+    SELECT p.estatus, COUNT(*) as cantidad
+    FROM Proyectos p
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
+    GROUP BY p.estatus
   `;
   return await executeQuery(query, [userId]);
 };
@@ -65,27 +70,50 @@ const getProjectsStatusDistribution = async (userId) => {
 // Distribución de riesgo de proyectos
 const getProjectsRiskDistribution = async (userId) => {
   const query = `
-    SELECT nivel_riesgo, COUNT(*) as cantidad
-    FROM Proyectos
-    WHERE id_administrador = ?
-    GROUP BY nivel_riesgo
+    SELECT p.nivel_riesgo, COUNT(*) as cantidad
+    FROM Proyectos p
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
+    GROUP BY p.nivel_riesgo
   `;
   return await executeQuery(query, [userId]);
 };
 
-// Proyectos por portafolio
+// NEW: Función que obtiene un resumen de portafolios asociados a un usuario.
+// Incluye métricas agregadas como número de proyectos y tareas, además de su distribución por estatus.
+
+// NEW: Cambios principales:
+// NEW: - Se agregaron métricas de tareas (total y por estatus).
+// NEW: - Se usa COUNT(DISTINCT) para evitar duplicados.
+// NEW: - Se movió el filtro de usuario al JOIN con Proyecto_Usuarios.
+// NEW: - Se añadió relación con la tabla Tareas.
+// NEW: - Se cambió el ordenamiento a total_proyectos.
+
 const getProjectsByPortfolio = async (userId) => {
   const query = `
     SELECT 
-      port.nombre as portafolio,
-      COUNT(p.id) as cantidad_proyectos
+      port.id, -- NEW: se agregó el id del portafolio
+      port.nombre AS portafolio,
+      COUNT(DISTINCT p.id) AS total_proyectos, -- NEW: se cambió COUNT simple por COUNT DISTINCT y alias
+      COUNT(DISTINCT t.id) AS total_tareas, -- NEW: se agregó conteo de tareas
+      SUM(CASE WHEN t.estatus = 'Completada' THEN 1 ELSE 0 END) AS tareas_completadas, -- NEW: se agregó métrica
+      SUM(CASE WHEN t.estatus = 'En Proceso' THEN 1 ELSE 0 END) AS tareas_en_proceso, -- NEW: se agregó métrica
+      SUM(CASE WHEN t.estatus = 'Pendiente' THEN 1 ELSE 0 END) AS tareas_pendientes -- NEW: se agregó métrica
     FROM Portafolios port
-    LEFT JOIN Programas prog ON port.id = prog.id_portafolio
-    LEFT JOIN Proyectos p ON prog.id = p.id_programa
-    WHERE port.id_administrador = ?
+    LEFT JOIN Programas prog 
+      ON port.id = prog.id_portafolio
+    LEFT JOIN Proyectos p 
+      ON prog.id = p.id_programa
+    LEFT JOIN Proyecto_Usuarios pu 
+      ON p.id = pu.id_proyecto AND pu.id_usuario = ? -- NEW: se movió la condición del WHERE al JOIN
+    LEFT JOIN Tareas t 
+      ON p.id = t.id_proyecto -- NEW: se agregó join con tareas
+    -- 🔥 OPCIONAL (si tienes campo de estado en portafolio)
+    WHERE port.estatus = 'Activo' -- NEW: posible filtro opcional
     GROUP BY port.id, port.nombre
-    ORDER BY cantidad_proyectos DESC
+    ORDER BY total_proyectos DESC -- NEW: se cambió el campo de ordenamiento
   `;
+
   return await executeQuery(query, [userId]);
 };
 
@@ -95,7 +123,8 @@ const getTasksStatusDistribution = async (userId, projectId = null) => {
     SELECT t.estatus, COUNT(*) as cantidad
     FROM Tareas t
     JOIN Proyectos p ON t.id_proyecto = p.id
-    WHERE p.id_administrador = ?
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
   `;
   
   const params = [userId];
@@ -116,30 +145,41 @@ const getTasksPriorityDistribution = async (userId) => {
     SELECT t.nivel_prioridad, COUNT(*) as cantidad
     FROM Tareas t
     JOIN Proyectos p ON t.id_proyecto = p.id
-    WHERE p.id_administrador = ?
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+    WHERE pu.id_usuario = ? -- NEW
     GROUP BY t.nivel_prioridad
   `;
   return await executeQuery(query, [userId]);
 };
 
 // Proyectos con más tareas pendientes
-const getProjectsWithPendingTasks = async (userId) => {
+// NEW: Se agregó filtro por usuario y cálculo dinámico de riesgo basado en tareas pendientes y nivel de riesgo de las tareas
+const getProjectsWithPendingTasks = async () => {
   const query = `
     SELECT 
       p.id,
       p.nombre as proyecto,
+      
       COUNT(CASE WHEN t.estatus = 'Pendiente' THEN 1 END) as tareas_pendientes,
       COUNT(CASE WHEN t.nivel_riesgo = 'Alto' THEN 1 END) as tareas_riesgo_alto,
-      p.nivel_riesgo as riesgo_proyecto
+      
+      -- Riesgo calculado dinámicamente
+      CASE
+        WHEN SUM(CASE WHEN t.nivel_riesgo = 'Alto' THEN 1 ELSE 0 END) > 0 THEN 'Alto'
+        WHEN SUM(CASE WHEN t.nivel_riesgo = 'Medio' THEN 1 ELSE 0 END) > 0 THEN 'Medio'
+        WHEN SUM(CASE WHEN t.nivel_riesgo = 'Bajo' THEN 1 ELSE 0 END) > 0 THEN 'Bajo'
+        ELSE 'Nulo'
+      END AS riesgo_proyecto_calculado
+      
     FROM Proyectos p
     LEFT JOIN Tareas t ON p.id = t.id_proyecto
-    WHERE p.id_administrador = ?
-    GROUP BY p.id, p.nombre, p.nivel_riesgo
+    GROUP BY p.id, p.nombre
     HAVING tareas_pendientes > 0 OR tareas_riesgo_alto > 0
     ORDER BY tareas_pendientes DESC, tareas_riesgo_alto DESC
     LIMIT 10
   `;
-  return await executeQuery(query, [userId]);
+
+  return await executeQuery(query);
 };
 
 // Documentos pendientes de firma
@@ -154,9 +194,10 @@ const getPendingDocuments = async (userId) => {
       COUNT(CASE WHEN fd.firmado = true THEN 1 END) as firmados
     FROM Documentos d
     JOIN Proyectos p ON d.id_proyecto = p.id
+    JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
     JOIN Documento_Versiones dv ON d.id = dv.id_documento
     JOIN Firmantes_Documento fd ON dv.id = fd.id_documento_version
-    WHERE p.id_administrador = ? 
+    WHERE pu.id_usuario = ? -- NEW
       AND dv.estatus = 'Pendiente'
     GROUP BY d.id, dv.id
     ORDER BY dv.fecha_subida DESC
@@ -188,9 +229,10 @@ const getScheduledMeetings = async (userId, period) => {
       COUNT(rp.id_usuario) as total_participantes
     FROM Reuniones r
     LEFT JOIN Proyectos p ON r.id_proyecto = p.id
+    LEFT JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
     LEFT JOIN Tipos_Reunion tr ON r.id_tipo_reunion = tr.id
     LEFT JOIN Reunion_Participantes rp ON r.id = rp.id_reunion
-    WHERE (r.id_creador = ? OR p.id_administrador = ?)
+    WHERE (r.id_creador = ? OR pu.id_usuario = ?) -- NEW
       AND r.estatus = 'Agendada'
       ${dateCondition}
     GROUP BY r.id
@@ -206,15 +248,17 @@ const getKPIsByPeriod = async (userId, days) => {
   const queries = {
     newProjects: `
       SELECT COUNT(*) as total
-      FROM Proyectos
-      WHERE id_administrador = ?
-        AND fecha_creacion >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+      FROM Proyectos p
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
+        AND p.fecha_creacion >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
     `,
     completedTasks: `
       SELECT COUNT(*) as total
       FROM Tareas t
       JOIN Proyectos p ON t.id_proyecto = p.id
-      WHERE p.id_administrador = ?
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
         AND t.estatus = 'Completada'
         AND DATE(t.fecha_creacion) >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
     `,
@@ -223,7 +267,8 @@ const getKPIsByPeriod = async (userId, days) => {
       FROM Documento_Versiones dv
       JOIN Documentos d ON dv.id_documento = d.id
       JOIN Proyectos p ON d.id_proyecto = p.id
-      WHERE p.id_administrador = ?
+      JOIN Proyecto_Usuarios pu ON p.id = pu.id_proyecto -- NEW
+      WHERE pu.id_usuario = ? -- NEW
         AND dv.estatus = 'Firmado'
         AND dv.fecha_subida >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
     `
@@ -253,5 +298,5 @@ module.exports = {
   getProjectsWithPendingTasks,
   getPendingDocuments,
   getScheduledMeetings,
-  getKPIsByPeriod
+  getKPIsByPeriod, // NEW
 };

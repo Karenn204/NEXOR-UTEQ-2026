@@ -85,11 +85,17 @@ const getProjectMeetings = async (projectId, userId) => {
         LEFT JOIN Reunion_Participantes rp ON r.id = rp.id_reunion AND rp.id_usuario = ?
         LEFT JOIN Usuarios u ON r.id_creador = u.id
         LEFT JOIN Tipos_Reunion tr ON r.id_tipo_reunion = tr.id
-        WHERE r.id_proyecto = ? AND (r.id_creador = ? OR rp.id_usuario = ?)
+        INNER JOIN Proyectos p ON r.id_proyecto = p.id
+        WHERE r.id_proyecto = ? 
+        AND (
+            r.id_creador = ? 
+            OR rp.id_usuario = ?
+            OR p.id_administrador = ?
+        )
         ORDER BY r.fecha_hora_inicio ASC
     `;
     
-    return await executeQuery(query, [userId, userId, projectId, userId, userId]);
+    return await executeQuery(query, [userId, userId, projectId, userId, userId, userId]);
 };
 
 // Obtener reunión por ID
@@ -174,25 +180,16 @@ const getProjectUsers = async (projectId) => {
             u.nombre,
             u.apellido,
             u.email,
-            r.nombre_rol as rol
+            COALESCE(r.nombre_rol, 'Administrador') as rol
         FROM Usuarios u
-        JOIN Proyecto_Usuarios pu ON u.id = pu.id_usuario
-        JOIN Roles r ON pu.id_rol_proyecto = r.id
-        WHERE pu.id_proyecto = ?
-        UNION
-        SELECT DISTINCT
-            u.id,
-            u.nombre,
-            u.apellido,
-            u.email,
-            'Administrador' as rol
-        FROM Usuarios u
-        JOIN Proyectos p ON u.id = p.id_administrador
-        WHERE p.id = ?
+        LEFT JOIN Proyecto_Usuarios pu ON u.id = pu.id_usuario AND pu.id_proyecto = ?
+        LEFT JOIN Roles r ON pu.id_rol_proyecto = r.id
+        LEFT JOIN Proyectos p ON u.id = p.id_administrador AND p.id = ?
+        WHERE pu.id_proyecto = ? OR p.id_administrador = ?
         ORDER BY rol, nombre, apellido
     `;
     
-    return await executeQuery(query, [projectId, projectId]);
+    return await executeQuery(query, [projectId, projectId, projectId, projectId]);
 };
 
 // Obtener tipos de reunión

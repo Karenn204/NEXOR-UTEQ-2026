@@ -68,8 +68,10 @@ const DashboardMetricsContent = () => {
         totalPortfolios: summaryRes.data?.portfolios || 0,
         totalPrograms: summaryRes.data?.programs || 0,
         totalProjects: summaryRes.data?.projects || 0,
-        totalTasks: summaryRes.data?.tasks || 0,
-        collaboratingUsers: summaryRes.data?.collaborators || 0
+        totalTasks: summaryRes.data?.tasks || 0,// Usarios colaborando en proyectos (asignados a al menos una tarea/proyecto)
+        collaboratingUsers: summaryRes.data?.collaborators || 0,
+        // NEW: Usuarios totales del sistema
+        totalUsers: summaryRes.data?.totalUsers || 0,
       });
       setLoadingSummary(false);
 
@@ -113,10 +115,16 @@ const DashboardMetricsContent = () => {
         color: riskColors[r.nivel_riesgo] || '#8884d8'
       })));
 
-      // Proyectos por portafolio (barras)
+      // NEW: Proyectos por portafolio - AHORA incluye tareas por estado
+      // El backend devuelve: portafolio, total_proyectos, total_tareas,
+      // tareas_completadas, tareas_en_proceso, tareas_pendientes
       setProjectsByPortfolio((portfolioRes.data || []).map(p => ({
         portfolio: p.portafolio,
-        projects: p.cantidad_proyectos
+        projects: p.total_proyectos || p.cantidad_proyectos, // NEW: campo corregido
+        total_tareas: p.total_tareas,                        // NEW: total de tareas
+        tareas_completadas: p.tareas_completadas,            // NEW: tareas completadas
+        tareas_en_proceso: p.tareas_en_proceso,              // NEW: tareas en proceso
+        tareas_pendientes: p.tareas_pendientes               // NEW: tareas pendientes
       })));
 
       // Tareas por estado (pastel)
@@ -156,12 +164,14 @@ const DashboardMetricsContent = () => {
         superadminMetricsService.getScheduledMeetings('today')
       ]);
 
+      // NEW: CAMBIO IMPORTANTE - Usar riesgo_proyecto_calculado en lugar de nivel_riesgo
       setProjectsWithPendingTasks((pendingTasksProjectsRes.data || []).map(p => ({
         key: p.id || p.proyecto || Math.random(),
         project: p.proyecto,
         pendingTasks: p.tareas_pendientes,
         highRiskTasks: p.tareas_riesgo_alto,
-        riskLevel: (p.riesgo_proyecto || '').toLowerCase()
+        // NEW: Usar riesgo_proyecto_calculado como fuente principal para el nivel de riesgo
+        riskLevel: (p.riesgo_proyecto_calculado || p.riesgo_proyecto || '').toLowerCase()
       })));
 
       setPendingDocuments({
@@ -239,17 +249,38 @@ const DashboardMetricsContent = () => {
       dataIndex: 'riskLevel',
       key: 'riskLevel',
       align: 'center',
+      // NEW: La columna ahora muestra el valor de riesgo_proyecto_calculado
       render: (level) => {
         const config = {
           alto: { color: 'error', icon: <ExclamationCircleOutlined /> },
           medio: { color: 'warning', icon: <AlertOutlined /> },
-          bajo: { color: 'success', icon: <CheckCircleOutlined /> }
+          bajo: { color: 'success', icon: <CheckCircleOutlined /> },
+          nulo: { color: 'default', icon: <CheckCircleOutlined /> }  // NEW: Añadido nivel nulo
         };
         const { color, icon } = config[level] || { color: 'default', icon: null };
-        return <Tag color={color} icon={icon}>{level?.toUpperCase() || ''}</Tag>;
+        return <Tag color={color} icon={icon}>{level?.toUpperCase() || 'NO DEFINIDO'}</Tag>;
       }
     }
   ];
+
+  // NEW: Columnas para la tabla de detalle de tareas por portafolio
+  const portfolioTasksColumns = [
+    { title: 'Portafolio', dataIndex: 'portfolio', key: 'portfolio', render: (text) => <Text strong>{text}</Text> },
+    { title: 'Proyectos', dataIndex: 'projects', key: 'projects', align: 'center', render: (v) => <Badge count={v} showZero color="#1890ff" /> },
+    { title: '✅ Completadas', dataIndex: 'tareas_completadas', key: 'completadas', align: 'center', render: (v) => <Badge count={v} showZero style={{ backgroundColor: '#52c41a' }} /> },
+    { title: '🟡 En Proceso', dataIndex: 'tareas_en_proceso', key: 'proceso', align: 'center', render: (v) => <Badge count={v} showZero style={{ backgroundColor: '#1890ff' }} /> },
+    { title: '🔴 Pendientes', dataIndex: 'tareas_pendientes', key: 'pendientes', align: 'center', render: (v) => <Badge count={v} showZero style={{ backgroundColor: '#faad14' }} /> },
+    { title: '📊 Total Tareas', dataIndex: 'total_tareas', key: 'total', align: 'center', render: (v) => <Text strong>{v || 0}</Text> },
+  ];
+
+  // NEW: Formateador personalizado para el Tooltip del gráfico de barras
+  const customBarTooltipFormatter = (value, name, props) => {
+    if (name === 'projects') return [`${value} proyectos`, 'Proyectos'];
+    if (name === 'tareas_completadas') return [`${value} tareas`, '✅ Completadas'];
+    if (name === 'tareas_en_proceso') return [`${value} tareas`, '🟡 En Proceso'];
+    if (name === 'tareas_pendientes') return [`${value} tareas`, '🔴 Pendientes'];
+    return [value, name];
+  };
 
   // Etiquetas personalizadas para los gráficos de pastel
   const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
@@ -350,7 +381,7 @@ const DashboardMetricsContent = () => {
                 title="Total Tareas"
                 value={generalSummary?.totalTasks || 0}
                 prefix={<CheckCircleOutlined />}
-                valueStyle={{ color: '#722ed1' }}
+                valueStyle={{ color: "#722ed1" }}
               />
             </Spin>
           </Card>
@@ -360,10 +391,25 @@ const DashboardMetricsContent = () => {
           <Card className="metric-card">
             <Spin spinning={loadingSummary}>
               <Statistic
-                title="Usuarios Colaborando"
+                title="Usuarios en Proyectos"
                 value={generalSummary?.collaboratingUsers || 0}
                 prefix={<TeamOutlined />}
-                valueStyle={{ color: '#eb2f96' }}
+              />
+              <Text type="secondary" style={{ fontSize: 10 }}>
+                Usuarios asignados al menos a un proyecto
+              </Text>
+            </Spin>
+          </Card>
+        </Col>
+
+        <Col xs={24} sm={12} md={8} lg={8}>
+          <Card className="metric-card">
+            <Spin spinning={loadingSummary}>
+              <Statistic
+                title="Usuarios Registrados"
+                value={generalSummary?.totalUsers || 0}
+                prefix={<TeamOutlined />}
+                valueStyle={{ color: "#eb2f96" }}
               />
             </Spin>
           </Card>
@@ -448,22 +494,48 @@ const DashboardMetricsContent = () => {
           </Card>
         </Col>
 
-        {/* Proyectos por Portafolio */}
+         {/* NEW: Proyectos por Portafolio - BarChart MEJORADO con tooltip personalizado */}
         <Col xs={24} lg={12}>
-          <Card title="Proyectos por Portafolio" className="chart-card">
-            <Spin spinning={loadingCharts}>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={projectsByPortfolio}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="portfolio" />
-                  <YAxis />
-                  <Tooltip />
-                  <Bar dataKey="projects" fill="#52c41a" />
-                </BarChart>
-              </ResponsiveContainer>
-            </Spin>
-          </Card>
-        </Col>
+  <Card 
+    title="Proyectos por Portafolio" 
+    className="chart-card"
+    style={{ overflow: 'visible' }}  // ← NEW: Permite que el tooltip sobresalga
+  >
+    <Spin spinning={loadingCharts}>
+      <ResponsiveContainer width="100%" height={300}>
+        <BarChart 
+          data={projectsByPortfolio}
+          style={{ overflow: 'visible' }}  // ← NEW
+        >
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis dataKey="portfolio" />
+          <YAxis />
+          {/* NEW: Tooltip con estilos mejorados y z-index alto */}
+          <Tooltip 
+            formatter={customBarTooltipFormatter}
+            wrapperStyle={{ 
+              zIndex: 9999, 
+              pointerEvents: 'none',
+              backgroundColor: 'transparent'
+            }}
+            contentStyle={{ 
+              backgroundColor: 'white', 
+              border: '1px solid #ccc',
+              borderRadius: '8px',
+              padding: '8px 12px',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+              fontSize: '12px',
+              zIndex: 9999
+            }}
+            cursor={{ fill: 'rgba(0,0,0,0.05)' }}
+            position={{ y: 0 }}
+          />
+          <Bar dataKey="projects" name="Proyectos" fill="#52c41a" />
+        </BarChart>
+      </ResponsiveContainer>
+    </Spin>
+  </Card>
+</Col>
 
         {/* Tareas por Estado */}
         <Col xs={24} lg={12}>
@@ -517,6 +589,23 @@ const DashboardMetricsContent = () => {
                   <Legend />
                 </PieChart>
               </ResponsiveContainer>
+            </Spin>
+          </Card>
+        </Col>
+      </Row>
+
+ {/* NEW: Tabla de Detalle de Tareas por Portafolio */}
+      <Row gutter={[16, 16]} className="tables-section">
+        <Col xs={24}>
+          <Card title="📊 Detalle de Tareas por Portafolio" className="table-card">
+            <Spin spinning={loadingCharts}>
+              <Table
+                columns={portfolioTasksColumns}
+                dataSource={projectsByPortfolio}
+                rowKey="portfolio"
+                pagination={false}
+                size="middle"
+              />
             </Spin>
           </Card>
         </Col>

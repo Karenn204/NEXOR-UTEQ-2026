@@ -303,6 +303,7 @@ const RegisterPage = () => {
                   suffixIcon={<TeamOutlined />}
                 >
                   <Option value={2}>Administrador</Option>
+                  <Option value={5}>Líder de equipo</Option>
                   <Option value={3}>Colaborador</Option>
                   <Option value={4}>Cliente</Option>
                 </Select>

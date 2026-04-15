@@ -16,7 +16,7 @@ const router = express.Router();
 
 // Middleware para proteger todas las rutas
 router.use(authMiddleware);
-router.use(checkRole(['Superadministrador', 'Administrador']));
+router.use(checkRole(['Superadministrador', 'Administrador','Lider']));
 
 // Validaciones reutilizables
 const validateProgram = [
