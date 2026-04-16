@@ -64,27 +64,40 @@ const getAllProjects = async (req, res, next) => {
                 });
 
                 return {
-                    ...project,
-                    usuarios,
-                    nivel_riesgo: nivel_riesgo_calculado // NEW: Sobrescribe riesgo
+                    id: project.id,
+                    nombre: project.nombre,
+                    descripcion: project.descripcion,
+                    estatus: project.estatus,
+                    nivel_riesgo: nivel_riesgo_calculado,
+                    fecha_creacion: project.fecha_creacion,
+                    id_programa: project.id_programa,
+                    programa_nombre: project.programa_nombre,
+                    tipo_proyecto: project.tipo_proyecto,
+                    lider_nombre: project.lider_nombre || project.administrador_nombre || 'Sin líder', // ← IMPORTANTE
+                    administrador_nombre: project.administrador_nombre,
+                    administrador_email: project.administrador_email,
+                    miembros: usuarios
                 };
             })
         );
 
+        console.log('✅ Total proyectos a enviar al frontend:', projectsWithUsers.length);
+
         res.status(200).json({
             success: true,
             message: 'Proyectos obtenidos exitosamente',
-            data: projectsWithUsers, // NEW: enviar proyectos con riesgo calculado
+            data: projectsWithUsers,  // ← El frontend espera "data"
             pagination: {
+                totalItems: result.total,  // ← El frontend espera "totalItems"
                 currentPage: parseInt(page),
+                pageSize: parseInt(limit),
                 totalPages: Math.ceil(result.total / parseInt(limit)),
-                totalItems: result.total,
-                itemsPerPage: parseInt(limit),
                 hasNextPage: parseInt(page) < Math.ceil(result.total / parseInt(limit)),
                 hasPreviousPage: parseInt(page) > 1
             }
         });
     } catch (error) {
+        console.error('❌ Error en getAllProjects:', error);
         next(error);
     }
 };
@@ -122,38 +135,48 @@ const getProjectByIdController = async (req, res, next) => {
     }
 };
 
+// NEW: Función para obtener proyectos con paginación y filtros, considerando el rol del usuario
 const createProjectController = async (req, res, next) => {
     try {
-        // NEW: ya no recibimos nivel_riesgo desde el frontend
         const { nombre, descripcion, estatus, id_programa } = req.body;
 
+        console.log('===== CREATE PROJECT CONTROLLER =====');
+        console.log('Datos:', { nombre, descripcion, estatus, id_programa });
+        console.log('Usuario:', { id: req.user.id, rol: req.user.rol });
+
+        // Verificar permisos del programa
         if (id_programa) {
             const programExists = await checkProgramOwnership(id_programa, req.user.id, req.user.rol);
             if (!programExists) {
-                return next(new AppError('Programa no encontrado o no tienes permisos para crear proyectos en él', 403));
+                return next(new AppError('Programa no encontrado o no tienes permisos', 403));
             }
         }
 
-        const id_administrador = req.user.rol === 'Administrador' ? req.user.id : req.body.id_administrador;
+        const id_administrador = req.user.id;
 
-        // NEW: Ya no dependes del riesgo manual
         const result = await createProject({
             nombre,
             descripcion,
-            estatus,
-            nivel_riesgo: 'Nulo', // NEW: valor base, luego se calcula dinámico
+            estatus: estatus || "Activo",
             id_programa,
             id_administrador
         });
 
+        console.log('Resultado de inserción:', result);
+        console.log('ID del nuevo proyecto:', result.insertId);
+
+        // CORREGIDO: Obtener el proyecto recién creado
         const newProject = await getProjectById(result.insertId, req.user.id, req.user.rol);
+        
+        console.log('Proyecto obtenido:', newProject);
 
         res.status(201).json({
             success: true,
             message: 'Proyecto creado exitosamente',
-            data: newProject
+            data: newProject  // AHORA debería tener datos
         });
     } catch (error) {
+        console.error('❌ Error:', error);
         next(error);
     }
 };

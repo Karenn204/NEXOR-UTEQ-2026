@@ -1,4 +1,7 @@
 // File: backend/src/controllers/userController.js
+// NEW: Importar executeQuery desde database.js
+const { executeQuery } = require('../config/database');
+
 const {
   getAllUsersWithPagination,
   getUserByIdAdmin,
@@ -7,12 +10,13 @@ const {
   deleteUserAdmin,
   toggleUserStatusAdmin,
   changePasswordAdmin,
-  checkEmailExistsExcluding, getAvailableUsers
+  checkEmailExistsExcluding, 
+  getAvailableUsers
 } = require('../models/userModel');
 const { getAllRoles } = require('../models/roleModel');
 const { hashPassword } = require('../utils/passwordHash');
 const { AppError } = require('../utils/errorHandler');
-//const { isValidUteqEmail } = require('../middlewares/validationMiddleware'); // NEW: Importar validación DESCOMENTAR
+//const { isValidUteqEmail } = require('../middlewares/validationMiddleware');
 
 const isSuperadmin = (user) => user.nombre_rol === 'Superadministrador';
 
@@ -277,6 +281,45 @@ const getAvailableUsersController = async (req, res, next) => {
   }
 };
 
+// NEW: Obtener usuarios por rol - CORREGIDO con executeQuery importado
+const getUsersByRole = async (req, res, next) => {
+  try {
+    const { roleId } = req.params;
+    
+    console.log('🔍 getUsersByRole - roleId recibido:', roleId);
+    
+    // NEW: Validar que roleId sea un número
+    const roleIdNum = parseInt(roleId);
+    if (isNaN(roleIdNum)) {
+      return next(new AppError('ID de rol debe ser un número válido', 400));
+    }
+    
+    const query = `
+      SELECT u.id, CONCAT(u.nombre, ' ', u.apellido) as nombre_completo, 
+             u.nombre, u.apellido, u.email, u.id_rol, r.nombre_rol
+      FROM usuarios u
+      JOIN roles r ON u.id_rol = r.id
+      WHERE u.id_rol = ? AND u.activo = 1
+      ORDER BY u.nombre, u.apellido
+    `;
+    
+    console.log('🔍 Ejecutando query con roleId:', roleIdNum);
+    
+    // NEW: executeQuery ya está importado al inicio del archivo
+    const users = await executeQuery(query, [roleIdNum]);
+    
+    console.log('🔍 Usuarios encontrados:', users.length);
+    
+    res.status(200).json({
+      success: true,
+      data: users
+    });
+  } catch (error) {
+    console.error('❌ Error en getUsersByRole:', error);
+    next(error);
+  }
+};
+
 module.exports = {
   getAllUsers,
   getUserById,
@@ -286,5 +329,6 @@ module.exports = {
   toggleUserStatus,
   changeUserPassword,
   getRoles,
-  getAvailableUsersController
+  getAvailableUsersController,
+  getUsersByRole // NEW
 };

@@ -116,6 +116,9 @@ const AdminPortfoliosContent = ({ onPortfolioSelect }) => {
       await portfolioService.deletePortfolio(portfolioId);
       message.success('Portafolio eliminado exitosamente');
 
+      // Opción A: Recargar toda la página
+    window.location.reload();
+    
       // Si estamos en la última página y solo queda un elemento, ir a la página anterior
       const newTotal = totalItems - 1;
       const maxPage = Math.ceil(newTotal / pageSize);

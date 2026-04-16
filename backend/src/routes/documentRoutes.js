@@ -7,6 +7,7 @@ const {
   uploadNewVersion,
   getDocumentsByProject,
   getFirmantesByVersion,
+  updateVersionFirmantes,
   signDocument,
   rejectDocument,
   getVersionHistory,
@@ -31,13 +32,14 @@ const upload = multer({
   }
 });
 
-// Obtener usuarios del proyecto para asignar como firmantes
+// ==================== RUTAS DE USUARIOS ====================
 router.get('/project-users/:projectId',
   authMiddleware,
   checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),
   getProjectUsers
 );
 
+// ==================== RUTAS DE DOCUMENTOS ====================
 // Subir nuevo documento
 router.post('/upload',
   authMiddleware,
@@ -61,13 +63,37 @@ router.get('/project/:id',
   getDocumentsByProject
 );
 
-// Obtener firmantes de una versión
-router.get('/version/:id/firmantes',
+// Eliminar documento (soft delete)
+router.delete('/:id',
+  authMiddleware,
+  checkRole(['Administrador', 'Lider']),
+  deleteDocument
+);
+
+// ==================== RUTAS DE VERSIONES ====================
+// Obtener historial de versiones
+router.get('/versiones/:documentId',
+  authMiddleware,
+  checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),
+  getVersionHistory
+);
+
+// ==================== RUTAS DE FIRMANTES ====================
+// Obtener firmantes de una versión (GET) - USANDO PLURAL para consistencia
+router.get('/versions/:id/firmantes',
   authMiddleware,
   checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),
   getFirmantesByVersion
 );
 
+// NEW: Actualizar firmantes de una versión (PUT)
+router.put('/versions/:id/firmantes',
+  authMiddleware,
+  checkRole(['Superadministrador','Administrador', 'Lider']), // Solo admins y líderes
+  updateVersionFirmantes
+);
+
+// ==================== RUTAS DE FIRMA Y RECHAZO ====================
 // Firmar documento
 router.post('/sign/:id',
   authMiddleware,
@@ -83,20 +109,7 @@ router.post('/reject/:id',
   rejectDocument
 );
 
-// Obtener historial de versiones
-router.get('/versiones/:documentId',
-  authMiddleware,
-  checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),
-  getVersionHistory
-);
-// NEW: Eliminar documento
-router.delete('/:id',
-  authMiddleware,
-  checkRole(['Administrador', 'Lider']),
-  deleteDocument
-);
-
-// Obtener lista maestra
+// ==================== RUTAS DE LISTA MAESTRA ====================
 router.get('/lista-maestra/:projectId',
   authMiddleware,
   checkRole(['Superadministrador','Administrador', 'Lider', 'Colaborador', 'Cliente']),

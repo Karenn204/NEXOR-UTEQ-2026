@@ -104,6 +104,28 @@ const programService = {
       const message = error.response?.data?.message || error.message || 'Error al obtener tus programas';
       throw new Error(message);
     }
+  },
+  
+  // NEW: Obtener líderes de un programa
+  getProgramLideres: async (programId) => {
+    try {
+      const response = await api.get(`/programs/${programId}/lideres`);
+      return response.data;
+    } catch (error) {
+      const message = error.response?.data?.message || error.message || 'Error al obtener líderes del programa';
+      throw new Error(message);
+    }
+  },
+
+  // NEW: Obtener clientes de un programa
+  getProgramClientes: async (programId) => {
+    try {
+      const response = await api.get(`/programs/${programId}/clientes`);
+      return response.data;
+    } catch (error) {
+      const message = error.response?.data?.message || error.message || 'Error al obtener clientes del programa';
+      throw new Error(message);
+    }
   }
 };
 

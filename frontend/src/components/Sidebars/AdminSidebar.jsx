@@ -40,8 +40,14 @@ const AdminSidebar = ({
       label: 'Inicio',
       path: '/dashboard/admin'
     },
-    {
+        {
       key: '2',
+      icon: <UserOutlined />,
+      label: 'Usuarios',
+      path: '/dashboard/admin/usuarios'
+    },
+    {
+      key: '3',
       icon: <FolderOutlined />,
       label: 'Portafolios',
       path: '/dashboard/admin/portfolios'

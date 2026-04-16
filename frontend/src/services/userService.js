@@ -1,4 +1,3 @@
-// File: frontend/src/services/userService.js
 import api from './axiosConfig';
 
 // NEW: Eliminadas las líneas de creación de axios (API_BASE_URL, create, interceptor)
@@ -104,6 +103,28 @@ const userService = {
       return response.data;
     } catch (error) {
       const message = error.response?.data?.message || error.message || 'Error al cambiar contraseña';
+      throw new Error(message);
+    }
+  },
+
+  // NEW: Obtener usuarios disponibles
+  getAvailableUsers: async () => {
+    try {
+      const response = await api.get('/users/available');
+      return response.data;
+    } catch (error) {
+      const message = error.response?.data?.message || error.message || 'Error al obtener usuarios disponibles';
+      throw new Error(message);
+    }
+  },
+
+  // NEW: Obtener usuarios por rol
+  getUsersByRole: async (roleId) => {
+    try {
+      const response = await api.get(`/users/rol/${roleId}`);
+      return response.data;
+    } catch (error) {
+      const message = error.response?.data?.message || error.message || 'Error al obtener usuarios por rol';
       throw new Error(message);
     }
   }

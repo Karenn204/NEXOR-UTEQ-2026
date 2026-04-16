@@ -23,6 +23,18 @@ const authService = {
         console.log('✅ Token guardado en localStorage y sessionStorage');
         console.log('Token:', data.data.token);
         console.log('User:', data.data.user);
+         
+            // ✅ VER EL TOKEN AQUÍ
+            console.log('🔑 TOKEN RECIBIDO:', data.data.token);
+            console.log('📦 TOKEN COMPLETO:', data.data.token);
+            console.log('👤 USUARIO:', data.data.user);
+            
+            localStorage.setItem('token', data.data.token);
+            localStorage.setItem('user', JSON.stringify(data.data.user));
+            
+            // ✅ VERIFICAR QUE SE GUARDÓ
+            console.log('💾 Token guardado en localStorage:', localStorage.getItem('token'));
+      
       }
 
       return data;

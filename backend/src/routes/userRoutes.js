@@ -10,11 +10,13 @@ const {
   toggleUserStatus,
   changeUserPassword,
   getRoles,
-  getAvailableUsersController
+  getAvailableUsersController,
+  getUsersByRole // NEW
 } = require('../controllers/userController');
 const { handleValidationErrors } = require('../middlewares/validationMiddleware');
 const authMiddleware = require('../middlewares/authMiddleware');
 const { checkRole } = require('../middlewares/roleMiddleware');
+const userController = require('../controllers/userController');
 
 // Crea una instancia del router de Express para definir rutas
 const router = express.Router();
@@ -93,6 +95,12 @@ router.get('/roles',
   getRoles
 );
 
+// NEW: Ruta para obtener usuarios por rol - CORREGIDA
+router.get('/rol/:roleId',
+  param('roleId').isInt({ min: 1 }).withMessage('ID de rol debe ser un número válido'),
+  handleValidationErrors,
+  userController.getUsersByRole
+);
 
 // 🔒 RUTAS SOLO PARA ADMIN / SUPERADMIN
 
@@ -105,7 +113,8 @@ router.get('/',
   query('rol').optional().isInt({ min: 1 }), // filtro por rol
   query('activo').optional().isBoolean(), // filtro por estado
   handleValidationErrors,
-  getAllUsers
+  getAllUsers,
+  userController.getAllUsers // NEW: llamar al controlador correcto
 );
 
 // 🔍 Obtener un usuario por ID
@@ -113,14 +122,16 @@ router.get('/:id',
   checkRole(['Superadministrador', 'Administrador']),
   param('id').isInt({ min: 1 }), // valida ID
   handleValidationErrors,
-  getUserById
+  getUserById,
+  userController.getUserById // NEW: Usar userController
 );
 
 // ➕ Crear nuevo usuario
 router.post('/',
   checkRole(['Superadministrador', 'Administrador']),
   validateUser, // usa validaciones de creación
-  createUser
+  createUser,
+  userController.createUser // NEW: Usar userController
 );
 
 // ✏️ Actualizar usuario existente
@@ -128,7 +139,8 @@ router.put('/:id',
   checkRole(['Superadministrador', 'Administrador']),
   param('id').isInt({ min: 1 }),
   validateUserUpdate, // validaciones opcionales
-  updateUser
+  updateUser,
+  userController.updateUser // NEW: Usar userController
 );
 
 // ❌ Eliminar usuario
@@ -136,7 +148,8 @@ router.delete('/:id',
   checkRole(['Superadministrador', 'Administrador']),
   param('id').isInt({ min: 1 }),
   handleValidationErrors,
-  deleteUser
+  deleteUser,
+  userController.deleteUser // NEW: Usar userController
 );
 
 // 🔄 Activar / desactivar usuario
@@ -145,7 +158,8 @@ router.patch('/:id/status',
   param('id').isInt({ min: 1 }),
   body('activo').isBoolean(), // true o false
   handleValidationErrors,
-  toggleUserStatus
+  toggleUserStatus,
+  userController.toggleUserStatus // NEW: Usar userController
 );
 
 // 🔑 Cambiar contraseña de usuario
@@ -156,7 +170,8 @@ router.patch('/:id/password',
     .isLength({ min: 8 }) // mínimo 8 caracteres
     .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/), // seguridad: mayúscula, minúscula y número
   handleValidationErrors,
-  changeUserPassword
+  changeUserPassword,
+  userController.changeUserPassword // NEW: Usar userController
 );
 
 // Exporta el router para usarlo en app.js

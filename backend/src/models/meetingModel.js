@@ -172,24 +172,100 @@ const deleteMeeting = async (meetingId) => {
     return await executeQuery(query, [meetingId]);
 };
 
-// Obtener usuarios involucrados en un proyecto
+// Obtener usuarios involucrados en un proyecto y el administrador del proyecto
 const getProjectUsers = async (projectId) => {
-    const query = `
+    // Primero, obtener el administrador del proyecto (dueño)
+    const projectAdminQuery = `
+        SELECT 
+            u.id,
+            u.nombre,
+            u.apellido,
+            u.email,
+            'Administrador' as nombre_rol,
+            2 as id_rol
+        FROM Usuarios u
+        INNER JOIN Proyectos p ON u.id = p.id_administrador
+        WHERE p.id = ?
+    `;
+    
+    // Segundo, obtener todos los usuarios asignados al proyecto (Proyecto_Usuarios)
+    const assignedUsersQuery = `
         SELECT DISTINCT
             u.id,
             u.nombre,
             u.apellido,
             u.email,
-            COALESCE(r.nombre_rol, 'Administrador') as rol
+            COALESCE(r.nombre_rol, 
+                CASE 
+                    WHEN u.id_rol = 2 THEN 'Administrador'
+                    WHEN u.id_rol = 5 THEN 'Lider'
+                    ELSE 'Colaborador'
+                END
+            ) as nombre_rol,
+            u.id_rol
         FROM Usuarios u
-        LEFT JOIN Proyecto_Usuarios pu ON u.id = pu.id_usuario AND pu.id_proyecto = ?
-        LEFT JOIN Roles r ON pu.id_rol_proyecto = r.id
-        LEFT JOIN Proyectos p ON u.id = p.id_administrador AND p.id = ?
-        WHERE pu.id_proyecto = ? OR p.id_administrador = ?
-        ORDER BY rol, nombre, apellido
+        INNER JOIN Proyecto_Usuarios pu ON u.id = pu.id_usuario
+        LEFT JOIN Roles r ON u.id_rol = r.id
+        WHERE pu.id_proyecto = ?
     `;
     
-    return await executeQuery(query, [projectId, projectId, projectId, projectId]);
+    // Tercero, obtener usuarios con rol Administrador (id_rol = 2) que no estén en las listas anteriores
+    const adminUsersQuery = `
+        SELECT 
+            u.id,
+            u.nombre,
+            u.apellido,
+            u.email,
+            'Administrador' as nombre_rol,
+            2 as id_rol
+        FROM Usuarios u
+        WHERE u.id_rol = 2
+          AND u.id NOT IN (
+              SELECT id_usuario FROM Proyecto_Usuarios WHERE id_proyecto = ?
+          )
+          AND u.id NOT IN (
+              SELECT id_administrador FROM Proyectos WHERE id = ?
+          )
+    `;
+    
+    const [projectAdmin, assignedUsers, globalAdmins] = await Promise.all([
+        executeQuery(projectAdminQuery, [projectId]),
+        executeQuery(assignedUsersQuery, [projectId]),
+        executeQuery(adminUsersQuery, [projectId, projectId])
+    ]);
+    
+    // Combinar todos los usuarios
+    const allUsers = [...assignedUsers];
+    
+    // Agregar administrador del proyecto si no está ya
+    if (projectAdmin.length > 0 && !allUsers.some(u => u.id === projectAdmin[0].id)) {
+        allUsers.push(projectAdmin[0]);
+    }
+    
+    // Agregar administradores globales si no están ya
+    for (const admin of globalAdmins) {
+        if (!allUsers.some(u => u.id === admin.id)) {
+            allUsers.push(admin);
+        }
+    }
+    
+    // Ordenar: Administradores primero (id_rol = 2), luego Líderes (id_rol = 5), luego otros
+    allUsers.sort((a, b) => {
+        // Priorizar Administradores (id_rol = 2)
+        if (a.id_rol === 2 && b.id_rol !== 2) return -1;
+        if (a.id_rol !== 2 && b.id_rol === 2) return 1;
+        // Luego Líderes (id_rol = 5)
+        if (a.id_rol === 5 && b.id_rol !== 5) return -1;
+        if (a.id_rol !== 5 && b.id_rol === 5) return 1;
+        // Luego por nombre
+        return (a.nombre || '').localeCompare(b.nombre || '');
+    });
+    
+    console.log(`👥 Usuarios encontrados para proyecto ${projectId}: ${allUsers.length}`);
+    console.log('📋 Roles incluidos:', [...new Set(allUsers.map(u => u.nombre_rol))]);
+    console.log('👤 Administradores:', allUsers.filter(u => u.id_rol === 2).map(u => `${u.nombre} ${u.apellido}`));
+    
+    return allUsers;
 };
 
 // Obtener tipos de reunión

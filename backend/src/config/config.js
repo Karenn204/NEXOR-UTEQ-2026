@@ -9,10 +9,10 @@ const config = {
   // Configuración de la base de datos
   database: {
     host: process.env.DB_HOST || 'localhost',
-    port: process.env.DB_PORT || 3306,
+    port: process.env.DB_PORT || 3307,
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
-    name: process.env.DB_NAME || 'sgp_db'
+    name: process.env.DB_NAME || 'next',
   },
   
   // Configuración de JWT

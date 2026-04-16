@@ -114,37 +114,67 @@ const ProjectsContent = ({ selectedProgram, onProjectSelect }) => {
   }, []);
 
   // Funciones de gestión de proyectos
-  const handleCreateProject = async (values) => {
-    setLoading(true);
-    try {
-      // NEW: Eliminado nivel_riesgo del objeto - ahora se calcula automáticamente en backend
-      const projectData = {
-        nombre: values.nombre,
-        descripcion: values.descripcion,
-        estatus: values.estatus,
-        // nivel_riesgo: values.nivel_riesgo, // ELIMINADO - riesgo calculado backend
-        id_programa: program.id,
-        id_lider: user.id_rol,
-        id_tipo_proyecto: program.id_tipo_proyecto_programa || null
-      };
-      const response = await projectService.createProject(projectData);
-      const projectId = response.data.id;
-      
-      // Asignar usuarios seleccionados al proyecto con su rol real
-      for (const userId of values.miembros || []) {
+// File: frontend/src/pages/Lider/LiderProjects/ProjectsContent.jsx
+// Reemplaza la función handleCreateProject con esta versión CORREGIDA:
+
+const handleCreateProject = async (values) => {
+  setLoading(true);
+  try {
+    // NEW: Eliminado nivel_riesgo del objeto - ahora se calcula automáticamente en backend
+    const projectData = {
+      nombre: values.nombre,
+      descripcion: values.descripcion,
+      estatus: values.estatus,
+      id_programa: program.id,
+      id_tipo_proyecto: program.id_tipo_proyecto_programa || null
+    };
+    
+    console.log('📤 Creando proyecto con datos:', projectData);
+    
+    const response = await projectService.createProject(projectData);
+    
+    console.log('📥 Respuesta del servidor:', response);
+    
+    // CORREGIDO: Verificar si response.data existe y tiene id
+    let projectId;
+    if (response.data && response.data.id) {
+      projectId = response.data.id;
+    } else if (response.data && typeof response.data === 'object') {
+      // Si la respuesta es el proyecto directamente
+      projectId = response.data.id;
+    } else {
+      // Si no hay datos, mostrar error
+      throw new Error('No se pudo obtener el ID del proyecto creado');
+    }
+    
+    console.log('✅ Proyecto creado con ID:', projectId);
+    
+    // Asignar usuarios seleccionados al proyecto con su rol real
+    if (values.miembros && values.miembros.length > 0) {
+      console.log('👥 Asignando usuarios:', values.miembros);
+      for (const userId of values.miembros) {
         const usuario = availableUsers.find(u => u.id === userId);
         const idRol = usuario?.id_rol || 3;
         await projectService.assignUserToProject(projectId, userId, idRol);
+        console.log(`✅ Usuario ${userId} asignado con rol ${idRol}`);
       }
-      message.success('Proyecto creado exitosamente');
-      handleCloseModal();
-      loadProjects(currentPage, searchTerm);
-    } catch (error) {
-      message.error(error.message || 'Error al crear el proyecto');
-    } finally {
-      setLoading(false);
     }
-  };
+    
+    message.success('Proyecto creado exitosamente');
+    handleCloseModal();
+    loadProjects(currentPage, searchTerm);
+    
+    // 🔥 NEW: Notificar al componente padre que recargue los programas
+      if (onProgramsUpdate) {
+        onProgramsUpdate(); // Esto recargará los contadores de proyectos
+      }
+  } catch (error) {
+    console.error('❌ Error en handleCreateProject:', error);
+    message.error(error.message || 'Error al crear el proyecto');
+  } finally {
+    setLoading(false);
+  }
+};
 
   // Actualizar proyecto
   const handleEditProject = async (projectId, values) => {
@@ -174,6 +204,11 @@ const ProjectsContent = ({ selectedProgram, onProjectSelect }) => {
       message.success('Proyecto actualizado exitosamente');
       handleCloseModal();
       loadProjects(currentPage, searchTerm);
+      // 🔥 NEW: Notificar al componente padre que recargue los programas
+      if (onProgramsUpdate) {
+        onProgramsUpdate();
+      }
+      
     } catch (error) {
       message.error(error.message || 'Error al actualizar el proyecto');
     } finally {

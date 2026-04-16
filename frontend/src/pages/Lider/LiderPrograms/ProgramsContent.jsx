@@ -2,12 +2,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   Card, Input, Button, Modal, Form, message,
-  Popconfirm, Row, Col, Typography, Space, Empty, Pagination, Spin, Select
+  Row, Col, Typography, Space, Empty, Pagination, Spin
 } from 'antd';
 import {
-  PlusOutlined,
-  SearchOutlined, EditOutlined,
-  DeleteOutlined, FolderOpenOutlined
+  SearchOutlined,
+  FolderOpenOutlined
 } from '@ant-design/icons';
 import './ProgramsContent.css';
 import { useNavigate } from 'react-router-dom';
@@ -16,17 +15,12 @@ import programService from '../../../services/programService';
 import projectTypeService from '../../../services/projectTypeService';
 
 const { Title } = Typography;
-const { TextArea } = Input;
 
 const ProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [programs, setPrograms] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editingProgram, setEditingProgram] = useState(null);
-  const [form] = Form.useForm();
-  const [loading, setLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [projectTypes, setProjectTypes] = useState([]);
   const [activePortfolio, setActivePortfolio] = useState(null);
@@ -58,62 +52,54 @@ const ProgramsContent = ({ selectedPortfolio, onProgramSelect }) => {
   const isPortfolioMode = !!portfolio;
   const isLiderMode = user?.id_rol === 5; // 5 = Lider
 
-  // Cargar programas según el modo
-  // En LiderProgramsContent.jsx - Simplificado
-const loadPrograms = async (page = 1, search = '') => {
-  setPageLoading(true);
-  try {
-    // Construir filtros
-    const filters = {};
-    
-    if (portfolio) {
-      filters.portafolio = portfolio.id;
+  // Cargar programas
+  const loadPrograms = async (page = 1, search = '') => {
+    setPageLoading(true);
+    try {
+      const filters = {};
+      
+      if (portfolio) {
+        filters.portafolio = portfolio.id;
+      }
+      
+      if (search) {
+        filters.search = search;
+      }
+      
+      const response = await programService.getPrograms(page, pageSize, filters);
+      
+      console.log('📥 Programas cargados:', response);
+      console.log('📊 Total proyectos en cada programa:', response.data?.map(p => ({ nombre: p.nombre, total_proyectos: p.total_proyectos })));
+      
+      setPrograms(response.data || []);
+      setTotalItems(response.pagination?.totalItems || 0);
+      setCurrentPage(page);
+    } catch (error) {
+      console.error('❌ ERROR en loadPrograms:', error);
+      message.error(error.message || 'Error al cargar programas');
+      setPrograms([]);
+    } finally {
+      setPageLoading(false);
     }
-    
-    if (search) {
-      filters.search = search;
-    }
-    
-    // Siempre usar el mismo endpoint
-    const response = await programService.getPrograms(page, pageSize, filters);
-    
-    setPrograms(response.data || []);
-    setTotalItems(response.pagination?.totalItems || 0);
-    setCurrentPage(page);
-  } catch (error) {
-    message.error(error.message || 'Error al cargar programas');
-    setPrograms([]);
-  } finally {
-    setPageLoading(false);
-  }
-};
+  };
 
-// Efecto inicial
-useEffect(() => {
-  loadPrograms();
-}, []);
-
-  // Efecto inicial
+  // Efecto inicial - SOLO UNO
   useEffect(() => {
     if (isPortfolioMode || isLiderMode) {
       loadPrograms();
     } else {
       setPageLoading(false);
       if (!portfolio && !isLiderMode) {
-        message.warning('No hay portafolio seleccionado y no eres Lider');
+        message.warning("No hay portafolio seleccionado y no eres Líder");
       }
     }
   }, []);
 
-  // Efecto de búsqueda con debounce (solo en modo portafolio)
+  // Efecto de búsqueda con debounce
   useEffect(() => {
     if (isPortfolioMode) {
       const timeoutId = setTimeout(() => {
-        if (searchTerm !== '') {
-          loadPrograms(1, searchTerm);
-        } else {
-          loadPrograms(1);
-        }
+        loadPrograms(1, searchTerm);
       }, 500);
 
       return () => clearTimeout(timeoutId);
@@ -125,7 +111,6 @@ useEffect(() => {
     projectTypeService.getProjectTypes().then(setProjectTypes).catch(() => setProjectTypes([]));
   }, []);
 
-  
   // Abrir programa
   const handleOpenProgram = (program) => {
     const programData = {
@@ -136,10 +121,12 @@ useEffect(() => {
       portafolio_nombre: program.portafolio_nombre || activePortfolio?.nombre,
       id_lider: program.id_lider,
       id_tipo_proyecto_programa: program.id_tipo_proyecto_programa,
-      tipo_proyecto_programa: program.tipo_proyecto_programa
+      tipo_proyecto_programa: program.tipo_proyecto_programa,
+      total_proyectos: program.total_proyectos || 0
     };
     
-    console.log('Programa seleccionado:', programData);
+    console.log('📁 Abriendo programa:', programData.nombre);
+    console.log('📊 Total proyectos:', programData.total_proyectos);
 
     if (onProgramSelect) {
       onProgramSelect(programData);
@@ -155,57 +142,18 @@ useEffect(() => {
     loadPrograms(page, searchTerm);
   };
 
-  // Abrir modal para crear
-  const handleOpenCreateModal = () => {
-    if (!portfolio) {
-      message.warning('Para crear programas, primero selecciona un portafolio');
-      return;
-    }
-    setEditingProgram(null);
-    form.resetFields();
-    setModalVisible(true);
-  };
-
-  // Abrir modal para editar
-  const handleOpenEditModal = (program) => {
-    setEditingProgram(program);
-    form.setFieldsValue({
-      nombre: program.nombre,
-      descripcion: program.descripcion,
-      id_tipo_proyecto_programa: program.id_tipo_proyecto_programa
-    });
-    setModalVisible(true);
-  };
-
-  // Cerrar modal
-  const handleCloseModal = () => {
-    setModalVisible(false);
-    setEditingProgram(null);
-    form.resetFields();
-  };
-
-  // Envío del formulario
-  const handleFormSubmit = (values) => {
-    if (editingProgram) {
-      handleEditProgram(editingProgram.id, values);
-    } else {
-      handleCreateProgram(values);
-    }
-  };
-
   // Formatear fecha
   const formatDate = (dateString) => {
+    if (!dateString) return 'Fecha no disponible';
     const date = new Date(dateString);
     return date.toLocaleDateString('es-ES', {
       year: 'numeric',
       month: 'long',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
+      day: 'numeric'
     });
   };
 
-  // Renderizado condicional para cuando no hay datos
+  // Renderizado condicional
   if (!isPortfolioMode && !isLiderMode) {
     return (
       <div className="lider-portfolios-container">
@@ -226,7 +174,6 @@ useEffect(() => {
     );
   }
 
-  // Si está en modo lider sin portafolio y no hay programas asignados
   if (!isPortfolioMode && isLiderMode && programs.length === 0 && !pageLoading) {
     return (
       <div className="lider-portfolios-container">
@@ -236,7 +183,7 @@ useEffect(() => {
             image={Empty.PRESENTED_IMAGE_SIMPLE}
           />
           <Typography.Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
-            Los programas a los que tienes acceso a través de proyectos aparecerán aquí
+            Los programas a los que tienes acceso aparecerán aquí
           </Typography.Text>
           <Button 
             type="primary" 
@@ -258,13 +205,13 @@ useEffect(() => {
         </Title>
         <div className="portfolio-breadcrumb">
           {isPortfolioMode ? (
-            <Typography type="secondary">
+            <Typography.Text type="secondary">
               Portafolio: <strong>{portfolio.nombre}</strong>
-            </Typography>
+            </Typography.Text>
           ) : (
-            <Typography type="secondary">
+            <Typography.Text type="secondary">
               <strong>Mis Programas Asignados</strong>
-            </Typography>
+            </Typography.Text>
           )}
         </div>
       </div>
@@ -295,7 +242,7 @@ useEffect(() => {
         ) : programs.length === 0 ? (
           <div className="empty-state">
             <Empty
-              description={searchTerm ? "No se encontraron programas que coincidan con la búsqueda" : "No hay programas disponibles"}
+              description={searchTerm ? "No se encontraron programas" : "No hay programas disponibles"}
               image={Empty.PRESENTED_IMAGE_SIMPLE}
             />
           </div>
@@ -309,7 +256,7 @@ useEffect(() => {
                       className="portfolio-card"
                       title={
                         <div className="card-title">
-                          <span className={`portfolio-name ${program.nombre.length > 40 ? 'marquee' : ''}`}>
+                          <span className={`portfolio-name ${program.nombre?.length > 40 ? 'marquee' : ''}`}>
                             {program.nombre}
                           </span>
                         </div>
@@ -331,21 +278,32 @@ useEffect(() => {
                         <p className="portfolio-description">
                           {program.descripcion || 'Sin descripción'}
                         </p>
+                        
+                        {/* Contador de proyectos */}
+                        <div className="projects-counter">
+                          <div className="counter-badge">
+                            <span className="counter-number">{program.total_proyectos || 0}</span>
+                            <span className="counter-label">
+                              {program.total_proyectos === 1 ? ' Proyecto' : ' Proyectos'}
+                            </span>
+                          </div>
+                          <div className="counter-icon">
+                            <FolderOpenOutlined style={{ fontSize: '20px', color: '#1890ff' }} />
+                          </div>
+                        </div>
+                        
                         <div className="portfolio-date">
                           <strong>Creado:</strong> {formatDate(program.fecha_creacion)}
                         </div>
-                        {program.lider_nombre && (
-                          <div className="portfolio-lider">
-                            <strong>Líder:</strong> {program.lider_nombre}
-                          </div>
-                        )}
+                        
                         {program.portafolio_nombre && (
                           <div className="portfolio-lider">
                             <strong>Portafolio:</strong> {program.portafolio_nombre}
                           </div>
                         )}
+                        
                         <div className="portfolio-type">
-                          <strong>Tipo de Proyectos:</strong> {program.tipo_proyecto_programa || 'No definido'}
+                          <strong>Tipo:</strong> {program.tipo_proyecto_programa || 'No definido'}
                         </div>
                       </div>
                     </Card>

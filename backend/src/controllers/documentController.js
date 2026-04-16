@@ -284,14 +284,30 @@ const uploadNewVersion = async (req, res, next) => {
 // NEW: Actualizar firmantes de una versión existente
 const updateVersionFirmantes = async (req, res, next) => {
     try {
-        const { versionId } = req.params;
+        const { id } = req.params;  // 🔥 Cambiar de versionId a id para consistencia
         const { firmantes, comentario } = req.body;
         const userId = req.user.id;
         const userRole = req.user.rol;
         
+        console.log('🔍 updateVersionFirmantes - Datos recibidos:');
+        console.log('  - versionId:', id);
+        console.log('  - firmantes:', firmantes);
+        console.log('  - comentario:', comentario);
+        console.log('  - userId:', userId);
+        console.log('  - userRole:', userRole);
+        
+        // Validar que versionId existe
+        if (!id) {
+            throw new AppError("ID de versión no proporcionado", 400);
+        }
+        
         // Verificar permisos (solo creador o admin/líder)
-        const versionInfo = await documentModel.getVersionInfo(versionId);
-        if (!versionInfo) throw new AppError("Versión no encontrada", 404);
+        const versionInfo = await documentModel.getVersionInfo(id);
+        if (!versionInfo) {
+            throw new AppError("Versión no encontrada", 404);
+        }
+        
+        console.log('📄 Información de la versión:', versionInfo);
         
         const isCreator = versionInfo.id_subido_por === userId;
         const isAdminOrLider = ['Administrador', 'Líder', 'Lider'].includes(userRole);
@@ -305,25 +321,72 @@ const updateVersionFirmantes = async (req, res, next) => {
             throw new AppError("No se puede modificar un documento ya firmado", 400);
         }
         
-        // Eliminar firmantes actuales
-        await documentModel.deleteFirmantesByVersion(versionId);
-        
-        // Asignar nuevos firmantes
-        const firmantesArray = JSON.parse(firmantes || "[]");
-        if (firmantesArray.length > 0) {
-            await documentModel.assignFirmantes(versionId, firmantesArray);
+        // Procesar firmantes - asegurar que no sea undefined
+        let firmantesArray = [];
+        if (firmantes) {
+            // Si firmantes es string, parsearlo
+            if (typeof firmantes === 'string') {
+                try {
+                    firmantesArray = JSON.parse(firmantes);
+                } catch (e) {
+                    firmantesArray = [];
+                }
+            } 
+            // Si firmantes es array, usarlo directamente
+            else if (Array.isArray(firmantes)) {
+                firmantesArray = firmantes;
+            }
+            // Si firmantes es un objeto con valores
+            else if (typeof firmantes === 'object') {
+                firmantesArray = Object.values(firmantes);
+            }
         }
         
-        // Actualizar comentario si se proporcionó
-        if (comentario) {
-            await documentModel.updateVersionComment(versionId, comentario);
+        // Asegurar que firmantesArray contiene solo números (IDs)
+        const firmantesIds = firmantesArray
+            .map(f => {
+                if (typeof f === 'object') {
+                    return f.value || f.id || null;
+                }
+                return parseInt(f);
+            })
+            .filter(id => id && !isNaN(id));
+        
+        console.log('✍️ Firmantes a asignar (IDs):', firmantesIds);
+        
+        // Eliminar firmantes actuales (si existen)
+        try {
+            await documentModel.deleteFirmantesByVersion(id);
+            console.log('✅ Firmantes anteriores eliminados');
+        } catch (error) {
+            console.log('⚠️ No se pudieron eliminar firmantes anteriores (quizás no existían):', error.message);
+        }
+        
+        // Asignar nuevos firmantes si hay
+        if (firmantesIds.length > 0) {
+            await documentModel.assignFirmantes(id, firmantesIds);
+            console.log(`✅ ${firmantesIds.length} firmantes asignados correctamente`);
+        } else {
+            console.log('ℹ️ No se asignaron firmantes (lista vacía)');
+        }
+        
+        // Actualizar comentario si se proporcionó y no es undefined
+        if (comentario && comentario !== 'undefined' && comentario.trim() !== '') {
+            await documentModel.updateVersionComment(id, comentario);
+            console.log('✅ Comentario actualizado:', comentario);
         }
         
         res.status(200).json({
             success: true,
-            message: "Firmantes actualizados exitosamente"
+            message: "Firmantes actualizados exitosamente",
+            data: {
+                versionId: id,
+                firmantes: firmantesIds,
+                comentario: comentario || null
+            }
         });
     } catch (error) {
+        console.error('❌ Error en updateVersionFirmantes:', error);
         next(error);
     }
 };
@@ -638,4 +701,5 @@ module.exports = {
   rejectDocument,
   getVersionHistory,
   getListaMaestra,
+  updateVersionFirmantes
 };

@@ -9,6 +9,7 @@ import RegisterPage from '../pages/Auth/RegisterPage';
 
 // Admin
 import DashboardMetrics from '../pages/Administrador/AdminDashboard/DashboardMetrics';
+import AdminUsuarios from '../pages/Administrador/AdminUsuarios/AdminUsuarios';
 import AdminPortfolios from '../pages/Administrador/AdminPortfolios/AdminPortfolios';
 import AdminPrograms from '../pages/Administrador/AdminPrograms/AdminPrograms';
 import AdminProjects from '../pages/Administrador/AdminProjects/AdminProjects';
@@ -146,6 +147,15 @@ const AppRoutes = () => (
             element={
               <RoleGuard
                 element={<DashboardMetrics />}
+                allowedRoles={['Administrador']}
+              />
+            }
+          />
+          <Route
+            path="/dashboard/admin/usuarios"
+            element={
+              <RoleGuard
+                element={<AdminUsuarios />}
                 allowedRoles={['Administrador']}
               />
             }

@@ -66,7 +66,7 @@ uploadDocument: async (formData) => {
   // Obtener firmantes de una versión específica
   getFirmantesByVersion: async (versionId) => {
     try {
-      const response = await api.get(`/documents/version/${versionId}/firmantes`);
+      const response = await api.get(`/documents/versions/${versionId}/firmantes`);
       return response.data;
     } catch (error) {
       const message = error.response?.data?.message || 'Error al obtener firmantes';

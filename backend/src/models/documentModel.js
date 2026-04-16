@@ -139,6 +139,7 @@ const getDocumentsByProject = async (projectId, userId, userRole) => {
     SELECT 
       d.id,
       d.nombre_documento,
+      d.id_tarea,
       dv.id as version_id,
       dv.numero_version,
       dv.ruta_archivo,
@@ -147,6 +148,8 @@ const getDocumentsByProject = async (projectId, userId, userRole) => {
       dv.cambios_realizados,
       dv.comentario_rechazo,
       CONCAT(u.nombre, ' ', u.apellido) as subido_por,
+      t.nombre as tarea_nombre,
+      t.estatus as tarea_estatus,
       CASE 
         WHEN fd.id_usuario IS NOT NULL AND fd.firmado = 0 AND fd.rechazo = 0 THEN true
         ELSE false 
@@ -158,6 +161,7 @@ const getDocumentsByProject = async (projectId, userId, userRole) => {
     FROM Documentos d
     INNER JOIN Documento_Versiones dv ON d.id = dv.id_documento
     INNER JOIN Usuarios u ON dv.id_subido_por = u.id
+     LEFT JOIN tareas t ON d.id_tarea = t.id
     LEFT JOIN Firmantes_Documento fd ON dv.id = fd.id_documento_version AND fd.id_usuario = ?
     LEFT JOIN (
       SELECT 
@@ -191,6 +195,7 @@ const getDocumentsByProject = async (projectId, userId, userRole) => {
     query += ` AND (dv.id_subido_por = ? OR fd.id_usuario IS NOT NULL)`;
     params.push(userId);
   }
+query += ` ORDER BY dv.fecha_subida DESC`;
 
   console.log(`🔍 getDocumentsByProject - Rol: ${userRole}, UserId: ${userId}`);
   console.log(`📝 Query: ${query}`);
@@ -198,6 +203,7 @@ const getDocumentsByProject = async (projectId, userId, userRole) => {
 
   const result = await executeQuery(query, params);
   console.log(`📄 Documentos encontrados: ${result.length}`);
+  console.log(`📋 Primer documento - tarea_nombre:`, result[0]?.tarea_nombre);
   
   return result;
 };
@@ -444,14 +450,24 @@ const getLatestVersionByDocument = async (documentId) => {
 
 // NEW: Eliminar firmantes de una versión
 const deleteFirmantesByVersion = async (versionId) => {
+    // Validar que versionId no sea undefined
+    if (!versionId) {
+        console.log('⚠️ deleteFirmantesByVersion: versionId es undefined');
+        return { affectedRows: 0 };
+    }
     const query = `DELETE FROM Firmantes_Documento WHERE id_documento_version = ?`;
     return await executeQuery(query, [versionId]);
 };
 
 // NEW: Actualizar comentario de una versión
 const updateVersionComment = async (versionId, comentario) => {
+    // Validar parámetros
+    if (!versionId) {
+        console.log('⚠️ updateVersionComment: versionId es undefined');
+        return { affectedRows: 0 };
+    }
     const query = `UPDATE Documento_Versiones SET cambios_realizados = ? WHERE id = ?`;
-    return await executeQuery(query, [comentario, versionId]);
+    return await executeQuery(query, [comentario || null, versionId]);
 };
 
 // Obtener los IDs de firmantes de una versión
@@ -540,5 +556,7 @@ module.exports = {
   deleteDocument,
   getDocumentById,
   getFirmantesFullByVersion,
-  verifyUserTaskAssignment
+  verifyUserTaskAssignment,
+  deleteFirmantesByVersion,
+  updateVersionComment
 };

@@ -44,6 +44,7 @@ import { useLocation } from "react-router-dom";
 import { Document, Page, pdfjs } from "react-pdf";
 import SignatureCanvas from "react-signature-canvas";
 import { PDFDocument } from "pdf-lib";
+import taskService from "../../../services/taskService";
 import documentService from "../../../services/documentService";
 import useAuth from "../../../contexts/useAuth";
 import "./DocumentsContent.css";
@@ -79,8 +80,8 @@ const DocumentsContent = ({
   const [projectUsers, setProjectUsers] = useState(_projectUsers || []);
   const [versionHistory, setVersionHistory] = useState([]);
   const [selectedVersionDoc, setSelectedVersionDoc] = useState(null);
-// NEW: Estado para almacenar el documento a eliminar
-const [documentToDelete, setDocumentToDelete] = useState(null);
+  // NEW: Estado para almacenar el documento a eliminar
+  const [documentToDelete, setDocumentToDelete] = useState(null);
 
   // Modal states
   const [modals, setModals] = useState({
@@ -116,10 +117,15 @@ const [documentToDelete, setDocumentToDelete] = useState(null);
   const [uploadVersionDocId, setUploadVersionDocId] = useState(null); // NEW
 
   // NEW: Estado para manejar documento en edición
-  const [editingDocument, setEditingDocument] = useState(null);  // NEW
+  const [editingDocument, setEditingDocument] = useState(null); // NEW
   // NEW: Estado para firmantes del documento en edición
-const [currentSigners, setCurrentSigners] = useState([]);
-const [loadingSigners, setLoadingSigners] = useState(false);
+  const [currentSigners, setCurrentSigners] = useState([]);
+  const [loadingSigners, setLoadingSigners] = useState(false);
+
+  // NEW: Estado para manejar carga de firmantes al abrir modal de edición
+  const [taskFilter, setTaskFilter] = useState(null);
+  const [projectTasks, setProjectTasks] = useState([]);
+  const [loadingTasks, setLoadingTasks] = useState(false);
 
   // Helpers
   const isColaborador = user?.nombre_rol === "Colaborador";
@@ -128,21 +134,27 @@ const [loadingSigners, setLoadingSigners] = useState(false);
   const isCliente = user?.nombre_rol === "Cliente";
 
   // --- Fetch Project Users (for assigning signers in upload) ---
-  useEffect(() => {
-    async function fetchUsers() {
-      if (project?.id) {
-        setLoading(true);
-        try {
-          const res = await documentService.getProjectUsers(project.id);
-          setProjectUsers(res.data || []);
-        } catch (e) {
-          message.error(e.message);
+useEffect(() => {
+    async function fetchData() {
+        if (project?.id) {
+            setLoading(true);
+            try {
+                // Cargar usuarios del proyecto
+                const res = await documentService.getProjectUsers(project.id);
+                setProjectUsers(res.data || []);
+                
+                // Cargar tareas del proyecto (para Líder)
+                if (isLider || isAdmin) {
+                    await fetchProjectTasks();
+                }
+            } catch (e) {
+                message.error(e.message);
+            }
+            setLoading(false);
         }
-        setLoading(false);
-      }
     }
-    fetchUsers();
-  }, [project?.id]);
+    fetchData();
+}, [project?.id]);
 
   // --- Fetch Documents on mount and when project changes ---
   const fetchDocuments = useCallback(async () => {
@@ -181,10 +193,13 @@ const [loadingSigners, setLoadingSigners] = useState(false);
       const matchesName =
         !filters.name ||
         doc.nombre_documento.toLowerCase().includes(filters.name.toLowerCase());
-      // Solo pendientes y rechazados
-      return matchesStatus && matchesName && doc.estatus !== "Firmado";
+      const matchesTask = !taskFilter || doc.id_tarea === taskFilter;
+
+      return (
+        matchesStatus && matchesName && matchesTask && doc.estatus !== "Firmado"
+      );
     });
-  }, [documents, filters]);
+  }, [documents, filters, taskFilter]);
 
   // --- Progress de Firmantes ---
   // NEW: Versión corregida con más logs
@@ -232,30 +247,48 @@ const [loadingSigners, setLoadingSigners] = useState(false);
     setPdfPageRendered(false);
   };
 
-    // NEW: Abre el modal de nueva versión y guarda el documento completo
-const openUploadVersionModal = async (docId, documentData) => {
-    setUploadVersionDocId(docId);
-    setEditingDocument(documentData);
-    
-    // NEW: Cargar los firmantes actuales
-    const currentSignerIds = await fetchCurrentSigners(documentData.version_id);
-    
-    // Precargar datos en el formulario
-    uploadVersionForm.setFieldsValue({
-        comment: documentData.cambios_realizados || '',
-        signers: currentSignerIds,  // ← Precargar firmantes existentes
-        file: null
-    });
-    
-    setModals((prev) => ({ ...prev, uploadVersion: true }));
+  // NEW: Función para cargar TODAS las tareas del proyecto (para Líder)
+const fetchProjectTasks = async () => {
+    if (!project?.id) return;
+    setLoadingTasks(true);
+    try {
+        // Importar taskService dinámicamente o al inicio del archivo
+        const taskService = (await import('../../../services/taskService')).default;
+        const response = await taskService.getTasksByProject(project.id);
+        setProjectTasks(response.data || []);
+        console.log('📋 Tareas del proyecto cargadas:', response.data?.length);
+    } catch (error) {
+        console.error('Error cargando tareas:', error);
+        message.error('Error al cargar las tareas del proyecto');
+    } finally {
+        setLoadingTasks(false);
+    }
 };
 
-const closeUploadVersionModal = () => {
+  // NEW: Abre el modal de nueva versión y guarda el documento completo
+  const openUploadVersionModal = async (docId, documentData) => {
+    setUploadVersionDocId(docId);
+    setEditingDocument(documentData);
+
+    // NEW: Cargar los firmantes actuales
+    const currentSignerIds = await fetchCurrentSigners(documentData.version_id);
+
+    // Precargar datos en el formulario
+    uploadVersionForm.setFieldsValue({
+      comment: documentData.cambios_realizados || "",
+      signers: currentSignerIds, // ← Precargar firmantes existentes
+      file: null,
+    });
+
+    setModals((prev) => ({ ...prev, uploadVersion: true }));
+  };
+
+  const closeUploadVersionModal = () => {
     setModals((prev) => ({ ...prev, uploadVersion: false }));
     setUploadVersionDocId(null);
-    setEditingDocument(null);  // ← Limpiar
+    setEditingDocument(null); // ← Limpiar
     uploadVersionForm.resetFields();
-};
+  };
 
   // NEW: Función para abrir modal de confirmación de eliminación
   // Descripción: Muestra un modal de confirmación antes de eliminar un documento
@@ -267,11 +300,13 @@ const closeUploadVersionModal = () => {
   // NEW: Función para eliminar documento (soft delete)
   const handleDeleteDocument = async () => {
     if (!documentToDelete) return;
-    
+
     setLoading(true);
     try {
       await documentService.deleteDocument(documentToDelete.id);
-      message.success(`Documento "${documentToDelete.nombre_documento}" eliminado exitosamente`);
+      message.success(
+        `Documento "${documentToDelete.nombre_documento}" eliminado exitosamente`,
+      );
       closeModal("deleteConfirm");
       fetchDocuments(); // Recargar la lista de documentos
     } catch (error) {
@@ -282,86 +317,85 @@ const closeUploadVersionModal = () => {
   };
 
   // NEW: Obtener firmantes actuales del documento
-const fetchCurrentSigners = async (versionId) => {
+  const fetchCurrentSigners = async (versionId) => {
     setLoadingSigners(true);
     try {
-        const res = await documentService.getFirmantesByVersion(versionId);
-        // Extraer solo los IDs de los firmantes
-        const signerIds = (res.data || []).map(signer => signer.id_usuario);
-        setCurrentSigners(signerIds);
-        return signerIds;
+      const res = await documentService.getFirmantesByVersion(versionId);
+      // Extraer solo los IDs de los firmantes
+      const signerIds = (res.data || []).map((signer) => signer.id_usuario);
+      setCurrentSigners(signerIds);
+      return signerIds;
     } catch (error) {
-        console.error('Error cargando firmantes:', error);
-        return [];
+      console.error("Error cargando firmantes:", error);
+      return [];
     } finally {
-        setLoadingSigners(false);
+      setLoadingSigners(false);
     }
-};
-// --- Actualizar SOLO metadatos (firmantes y comentario) SIN nueva versión ---
-const handleUpdateMetadataOnly = async () => {
+  };
+  // --- Actualizar SOLO metadatos (firmantes y comentario) SIN nueva versión ---
+  const handleUpdateMetadataOnly = async () => {
     try {
-        const values = uploadVersionForm.getFieldsValue();
-        
-        if (!values.signers || values.signers.length === 0) {
-            message.error('Debe seleccionar al menos un firmante');
-            return;
-        }
-        
-        setLoading(true);
-        
-        // Llamar a un nuevo endpoint para actualizar solo los firmantes de la versión actual
-        await documentService.updateVersionFirmantes(
-            editingDocument.version_id,
-            {
-                firmantes: values.signers,
-                comentario: values.comment || ''
-            }
+      const values = uploadVersionForm.getFieldsValue();
+
+      if (!values.signers || values.signers.length === 0) {
+        message.error("Debe seleccionar al menos un firmante");
+        return;
+      }
+
+      setLoading(true);
+
+      // Llamar a un nuevo endpoint para actualizar solo los firmantes de la versión actual
+      await documentService.updateVersionFirmantes(editingDocument.version_id, {
+        firmantes: values.signers,
+        comentario: values.comment || "",
+      });
+
+      message.success("Firmantes y comentario actualizados exitosamente");
+      closeUploadVersionModal();
+      fetchDocuments(); // Recargar la lista
+    } catch (error) {
+      message.error(error.response?.data?.message || error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // --- Subir nueva versión CON los datos actuales ---
+  const handleUploadNewVersionWithData = async () => {
+    try {
+      const values = uploadVersionForm.getFieldsValue();
+
+      // Validar que se seleccionó un archivo
+      if (!values.file || !values.file.file) {
+        message.error(
+          "Debe seleccionar un archivo PDF para crear una nueva versión",
         );
-        
-        message.success('Firmantes y comentario actualizados exitosamente');
-        closeUploadVersionModal();
-        fetchDocuments();  // Recargar la lista
-    } catch (error) {
-        message.error(error.response?.data?.message || error.message);
-    } finally {
-        setLoading(false);
-    }
-};
+        return;
+      }
 
-// --- Subir nueva versión CON los datos actuales ---
-const handleUploadNewVersionWithData = async () => {
-    try {
-        const values = uploadVersionForm.getFieldsValue();
-        
-        // Validar que se seleccionó un archivo
-        if (!values.file || !values.file.file) {
-            message.error('Debe seleccionar un archivo PDF para crear una nueva versión');
-            return;
-        }
-        
-        if (!values.signers || values.signers.length === 0) {
-            message.error('Debe seleccionar al menos un firmante');
-            return;
-        }
-        
-        setLoading(true);
-        
-        const formData = new FormData();
-        formData.append("id_documento", uploadVersionDocId);
-        formData.append("cambios_realizados", values.comment || "Nueva versión");
-        formData.append("firmantes", JSON.stringify(values.signers));
-        formData.append("documento", values.file.file);
+      if (!values.signers || values.signers.length === 0) {
+        message.error("Debe seleccionar al menos un firmante");
+        return;
+      }
 
-        await documentService.uploadNewVersion(formData);
-        message.success("Nueva versión subida exitosamente");
-        closeUploadVersionModal();
-        fetchDocuments();
+      setLoading(true);
+
+      const formData = new FormData();
+      formData.append("id_documento", uploadVersionDocId);
+      formData.append("cambios_realizados", values.comment || "Nueva versión");
+      formData.append("firmantes", JSON.stringify(values.signers));
+      formData.append("documento", values.file.file);
+
+      await documentService.uploadNewVersion(formData);
+      message.success("Nueva versión subida exitosamente");
+      closeUploadVersionModal();
+      fetchDocuments();
     } catch (error) {
-        message.error(error.response?.data?.message || error.message);
+      message.error(error.response?.data?.message || error.message);
     } finally {
-        setLoading(false);
+      setLoading(false);
     }
-};
+  };
   // --- PDF Viewer/Signature ---
   const handleOpenPDFViewer = (document, showSign = false) => {
     setCurrentDocument(document);
@@ -427,55 +461,63 @@ const handleUploadNewVersionWithData = async () => {
   };
 
   // --- Upload New Document ---
-  const handleUploadNewDocument = async (values) => {
+const handleUploadNewDocument = async (values) => {
     if (!project?.id) return;
-    setLoading(true);
-    try {
-      const formData = new FormData();
-      formData.append("nombre_documento", values.name);
-      formData.append("id_proyecto", project.id);
-      formData.append("firmantes", JSON.stringify(values.signers));
-      if (values.comment) formData.append("cambios_realizados", values.comment);
-      formData.append("documento", values.file.file);
-
-      await documentService.uploadDocument(formData);
-      message.success("Documento subido exitosamente");
-      closeModal("upload");
-      fetchDocuments();
-    } catch (e) {
-      message.error(e.message);
-    }
-    setLoading(false);
-  };
-
-  // --- Upload New Version ---
-  // --- Upload New Version ---
-const handleUploadNewVersion = async (values) => {
-    if (!uploadVersionDocId) return;
     
-    // Validar que se seleccionó un archivo
-    if (!values.file || !values.file.file) {
-        message.error('Debe seleccionar un archivo PDF');
+    // Validar que se seleccionó una tarea
+    if (!values.taskId) {
+        message.error('Debe seleccionar una tarea para el documento');
         return;
     }
     
     setLoading(true);
     try {
         const formData = new FormData();
-        formData.append("id_documento", uploadVersionDocId);
-        formData.append("cambios_realizados", values.comment || "Nueva versión");
+        formData.append("nombre_documento", values.name);
+        formData.append("id_proyecto", project.id);
+        formData.append("id_tarea", values.taskId); // ← IMPORTANTE: Incluir la tarea
         formData.append("firmantes", JSON.stringify(values.signers));
+        if (values.comment) formData.append("cambios_realizados", values.comment);
         formData.append("documento", values.file.file);
 
-        await documentService.uploadNewVersion(formData);
-        message.success("Nueva versión subida exitosamente");
-        closeUploadVersionModal();
-        fetchDocuments();  // Recargar la lista
+        await documentService.uploadDocument(formData);
+        message.success("Documento subido exitosamente");
+        closeModal("upload");
+        fetchDocuments();
     } catch (e) {
         message.error(e.response?.data?.message || e.message);
+    } finally {
+        setLoading(false);
+    }
+};
+
+  // --- Upload New Version ---
+  const handleUploadNewVersion = async (values) => {
+    if (!uploadVersionDocId) return;
+
+    // Validar que se seleccionó un archivo
+    if (!values.file || !values.file.file) {
+      message.error("Debe seleccionar un archivo PDF");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const formData = new FormData();
+      formData.append("id_documento", uploadVersionDocId);
+      formData.append("cambios_realizados", values.comment || "Nueva versión");
+      formData.append("firmantes", JSON.stringify(values.signers));
+      formData.append("documento", values.file.file);
+
+      await documentService.uploadNewVersion(formData);
+      message.success("Nueva versión subida exitosamente");
+      closeUploadVersionModal();
+      fetchDocuments(); // Recargar la lista
+    } catch (e) {
+      message.error(e.response?.data?.message || e.message);
     }
     setLoading(false);
-};
+  };
 
   // --- Firmar Documento ---
   const handleSignDocument = async () => {
@@ -553,6 +595,27 @@ const handleUploadNewVersion = async (values) => {
       render: (version) => <Tag color="blue">v{version}</Tag>,
     },
     {
+      title: "Tarea",
+      dataIndex: "tarea_nombre", // Este campo debe venir del backend
+      key: "tarea_nombre",
+      width: 150,
+      ellipsis: true,
+      render: (text, record) => {
+        // Si el backend envía el nombre de la tarea directamente
+        if (text) return <span>{text}</span>;
+        // Si solo envía el ID de la tarea
+        if (record.id_tarea) {
+          const tarea = projectTasks.find((t) => t.id === record.id_tarea);
+          return tarea ? (
+            tarea.nombre
+          ) : (
+            <Tag color="default">ID: {record.id_tarea}</Tag>
+          );
+        }
+        return <Text type="secondary">Sin tarea</Text>;
+      },
+    },
+    {
       title: "Subido por",
       dataIndex: "subido_por",
       key: "subido_por",
@@ -623,12 +686,12 @@ const handleUploadNewVersion = async (values) => {
         const canReject = canSign;
         // NEW: Permiso para subir nueva versión - AHORA INCLUYE AL LÍDER
         // Para Líder también puedan editar
-const canUploadVersion  = 
-    (isAdmin || user?.nombre_rol === 'Líder' || user?.nombre_rol === 'Lider') &&
-    (record.estatus === "Rechazado" || record.estatus === "Pendiente");
-        
+        const canUploadVersion =
+          (isLider || isAdmin) &&
+          (record.estatus === "Rechazado" || record.estatus === "Pendiente");
+
         // NEW: Permiso para eliminar documento - Líder o Administrador pueden eliminar
-        const canDelete = (isLider || isAdmin) && record.estatus !== "Firmado"
+        const canDelete = (isLider || isAdmin) && record.estatus !== "Firmado";
         return (
           <Space size="small" wrap>
             <Tooltip title="Ver documento">
@@ -647,19 +710,19 @@ const canUploadVersion  =
                 disabled={loading}
               />
             </Tooltip>
-{/* NEW: Botón para subir nueva versión - Lider */}
-{canUploadVersion && (
-    <Tooltip title="Editar documento (subir nueva versión)">
-        <Button
-            size="small"
-            type="primary"
-            icon={<EditOutlined />}
-            disabled={loading}
-            onClick={() => openUploadVersionModal(record.id, record)}  // NEW: Pasar record completo
-        />
-    </Tooltip>
-)}
-          {/* NEW: Botón para eliminar documento - Solo visible para Líderes y Administradores */}
+            {/* NEW: Botón para subir nueva versión - Lider */}
+            {canUploadVersion && (
+              <Tooltip title="Editar documento (subir nueva versión)">
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<EditOutlined />}
+                  disabled={loading}
+                  onClick={() => openUploadVersionModal(record.id, record)} // NEW: Pasar record completo
+                />
+              </Tooltip>
+            )}
+            {/* NEW: Botón para eliminar documento - Solo visible para Líderes y Administradores */}
             {canDelete && (
               <Tooltip title="Eliminar documento">
                 <Button
@@ -693,7 +756,7 @@ const canUploadVersion  =
                   />
                 </Tooltip>
               </>
-            )}            
+            )}
           </Space>
         );
       },
@@ -720,7 +783,7 @@ const canUploadVersion  =
             >
               Lista Maestra
             </Button>
-            {(isLider) && (
+            {isLider && (
               <Button
                 type="primary"
                 icon={<UploadOutlined />}
@@ -806,6 +869,53 @@ const canUploadVersion  =
             <Input disabled={loading} />
           </Form.Item>
 
+          {/* Selector de tarea - PARA LÍDER (obligatorio) */}
+          <Form.Item
+            name="taskId"
+            label="Tarea asignada"
+            rules={[
+              {
+                required: true,
+                message:
+                  "Seleccione la tarea a la que pertenece este documento",
+              },
+            ]}
+            tooltip="Como líder, puedes seleccionar cualquier tarea del proyecto"
+          >
+            <Select
+              placeholder="Selecciona la tarea"
+              loading={loadingTasks}
+              disabled={loading || loadingTasks || projectTasks.length === 0}
+              showSearch
+              filterOption={(input, option) =>
+                option.children?.toLowerCase().indexOf(input.toLowerCase()) >= 0
+              }
+              notFoundContent={
+                loadingTasks
+                  ? "Cargando tareas..."
+                  : "No hay tareas disponibles"
+              }
+            >
+              {projectTasks.map((task) => (
+                <Option key={task.id} value={task.id}>
+                  <Space
+                    direction="vertical"
+                    size={0}
+                    style={{ width: "100%" }}
+                  >
+                    <strong>{task.nombre}</strong>
+                    <div style={{ fontSize: "11px", color: "#666" }}>
+                      Estado: {task.estatus} | Prioridad:{" "}
+                      {task.prioridad || "N/A"}
+                      {task.fechaVencimiento &&
+                        ` | Vence: ${new Date(task.fechaVencimiento).toLocaleDateString()}`}
+                    </div>
+                  </Space>
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+
           <Form.Item
             name="file"
             label="Archivo PDF"
@@ -861,175 +971,202 @@ const canUploadVersion  =
         </Form>
       </Modal>
 
-{/* NEW: Modal= Subir Nueva Versión (EDITAR) */}
-<Modal
-    title={`Editar Documento: ${editingDocument?.nombre_documento || ''}`}
-    open={modals.uploadVersion}
-    onCancel={closeUploadVersionModal}
-    footer={null}
-    width={600}
-    destroyOnClose
->
+      {/* NEW: Modal= Subir Nueva Versión (EDITAR) */}
+      <Modal
+        title={`Editar Documento: ${editingDocument?.nombre_documento || ""}`}
+        open={modals.uploadVersion}
+        onCancel={closeUploadVersionModal}
+        footer={null}
+        width={600}
+        destroyOnClose
+      >
         <Form
-        form={uploadVersionForm}
-        layout="vertical"
-        onFinish={handleUploadNewVersion}  // NEW: Cambiar a nueva función
-    >
-        {/* Mostrar información del documento actual */}
-        {editingDocument && (
-            <Card size="small" style={{ marginBottom: 16, backgroundColor: '#f5f5f5' }}>
-                <Space direction="vertical" size={4} style={{ width: '100%' }}>
-                    <Text strong>Versión actual: v{editingDocument.numero_version}</Text>
-                    <Text type="secondary">Subido: {new Date(editingDocument.fecha_subida).toLocaleString()}</Text>
-                    {editingDocument.cambios_realizados && (
-                        <Text type="secondary">Comentario anterior: {editingDocument.cambios_realizados}</Text>
+          form={uploadVersionForm}
+          layout="vertical"
+          onFinish={handleUploadNewVersion} // NEW: Cambiar a nueva función
+        >
+          {/* Mostrar información del documento actual */}
+          {editingDocument && (
+            <Card
+              size="small"
+              style={{ marginBottom: 16, backgroundColor: "#f5f5f5" }}
+            >
+              <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                <Text strong>
+                  Versión actual: v{editingDocument.numero_version}
+                </Text>
+                <Text type="secondary">
+                  Subido:{" "}
+                  {new Date(editingDocument.fecha_subida).toLocaleString()}
+                </Text>
+                {editingDocument.cambios_realizados && (
+                  <Text type="secondary">
+                    Comentario anterior: {editingDocument.cambios_realizados}
+                  </Text>
+                )}
+
+                {/* NEW: Mostrar firmantes actuales */}
+                <div style={{ marginTop: 8 }}>
+                  <Text type="secondary">Firmantes actuales:</Text>
+                  <div style={{ marginTop: 4 }}>
+                    {loadingSigners ? (
+                      <Spin size="small" />
+                    ) : currentSigners.length > 0 ? (
+                      <Space wrap>
+                        {currentSigners.map((signerId) => {
+                          const signer = projectUsers.find(
+                            (u) => u.id === signerId,
+                          );
+                          return (
+                            <Tag
+                              key={signerId}
+                              color="blue"
+                              icon={<UserOutlined />}
+                            >
+                              {signer?.nombre_completo || `Usuario ${signerId}`}
+                            </Tag>
+                          );
+                        })}
+                      </Space>
+                    ) : (
+                      <Text type="danger">No hay firmantes asignados</Text>
                     )}
-                    
-                    {/* NEW: Mostrar firmantes actuales */}
-                    <div style={{ marginTop: 8 }}>
-                        <Text type="secondary">Firmantes actuales:</Text>
-                        <div style={{ marginTop: 4 }}>
-                            {loadingSigners ? (
-                                <Spin size="small" />
-                            ) : currentSigners.length > 0 ? (
-                                <Space wrap>
-                                    {currentSigners.map(signerId => {
-                                        const signer = projectUsers.find(u => u.id === signerId);
-                                        return (
-                                            <Tag key={signerId} color="blue" icon={<UserOutlined />}>
-                                                {signer?.nombre_completo || `Usuario ${signerId}`}
-                                            </Tag>
-                                        );
-                                    })}
-                                </Space>
-                            ) : (
-                                <Text type="danger">No hay firmantes asignados</Text>
-                            )}
-                        </div>
-                    </div>
-                </Space>
+                  </div>
+                </div>
+              </Space>
             </Card>
-        )}
+          )}
 
-                <Divider orientation="left">Opciones de edición</Divider>
+          <Divider orientation="left">Opciones de edición</Divider>
 
-        {/* Sección: Actualizar firmantes (SIN cambiar versión) */}
-        <Card size="small" style={{ marginBottom: 16, borderColor: '#1890ff' }}>
-            <Space direction="vertical" style={{ width: '100%' }}>
-                <Text strong style={{ color: '#1890ff' }}>
-                    <UserOutlined /> 1. Actualizar firmantes y comentario
-                </Text>
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                    Esta acción NO crea una nueva versión. Solo actualiza los firmantes y el comentario.
-                </Text>
+          {/* Sección: Actualizar firmantes (SIN cambiar versión) */}
+          <Card
+            size="small"
+            style={{ marginBottom: 16, borderColor: "#1890ff" }}
+          >
+            <Space direction="vertical" style={{ width: "100%" }}>
+              <Text strong style={{ color: "#1890ff" }}>
+                <UserOutlined /> 1. Actualizar firmantes y comentario
+              </Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                Esta acción NO crea una nueva versión. Solo actualiza los
+                firmantes y el comentario.
+              </Text>
 
-                <Form.Item
-                    name="signers"
-                    label="Firmantes"
-                    rules={[{ required: true, message: "Seleccione al menos un firmante" }]}
-                    style={{ marginTop: 8 }}
-                >
-                    <Select
-                        mode="multiple"
-                        placeholder="Seleccionar firmantes"
-                        options={projectUsers.map((u) => ({
-                            label: (
-                                <Space>
-                                    <UserOutlined />
-                                    {u.nombre_completo || u.name}
-                                    {currentSigners.includes(u.id) && (
-                                        <Tag color="green" style={{ marginLeft: 8 }}>Actual</Tag>
-                                    )}
-                                </Space>
-                            ),
-                            value: u.id,
-                        }))}
-                        disabled={loading || loadingSigners}
-                        loading={loadingSigners}
-                        showSearch
-                    />
-                </Form.Item>
+              <Form.Item
+                name="signers"
+                label="Firmantes"
+                rules={[
+                  {
+                    required: true,
+                    message: "Seleccione al menos un firmante",
+                  },
+                ]}
+                style={{ marginTop: 8 }}
+              >
+                <Select
+                  mode="multiple"
+                  placeholder="Seleccionar firmantes"
+                  options={projectUsers.map((u) => ({
+                    label: (
+                      <Space>
+                        <UserOutlined />
+                        {u.nombre_completo || u.name}
+                        {currentSigners.includes(u.id) && (
+                          <Tag color="green" style={{ marginLeft: 8 }}>
+                            Actual
+                          </Tag>
+                        )}
+                      </Space>
+                    ),
+                    value: u.id,
+                  }))}
+                  disabled={loading || loadingSigners}
+                  loading={loadingSigners}
+                  showSearch
+                />
+              </Form.Item>
 
-                <Form.Item 
-                    name="comment" 
-                    label="Comentario de cambios"
-                >
-                    <TextArea 
-                        rows={2} 
-                        placeholder="Describa los cambios realizados en esta actualización..."
-                        disabled={loading}
-                    />
-                </Form.Item>
+              <Form.Item name="comment" label="Comentario de cambios">
+                <TextArea
+                  rows={2}
+                  placeholder="Describa los cambios realizados en esta actualización..."
+                  disabled={loading}
+                />
+              </Form.Item>
 
-                <Button 
-                    type="default" 
-                    icon={<UserOutlined />}
-                    onClick={() => handleUpdateMetadataOnly()}
-                    loading={loading}
-                    style={{ alignSelf: 'flex-start' }}
-                >
-                    Actualizar solo firmantes/comentario
-                </Button>
+              <Button
+                type="default"
+                icon={<UserOutlined />}
+                onClick={() => handleUpdateMetadataOnly()}
+                loading={loading}
+                style={{ alignSelf: "flex-start" }}
+              >
+                Actualizar solo firmantes/comentario
+              </Button>
             </Space>
-        </Card>
+          </Card>
 
-        {/* Sección: Subir nueva versión (Sí cambia versión) */}
-        <Card size="small" style={{ borderColor: '#52c41a' }}>
-            <Space direction="vertical" style={{ width: '100%' }}>
-                <Text strong style={{ color: '#52c41a' }}>
-                    <UploadOutlined /> 2. Subir nueva versión del documento
-                </Text>
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                    Esta acción crea una NUEVA VERSIÓN (v{editingDocument?.numero_version ? editingDocument.numero_version + 1 : 'N'}). 
-                    El archivo anterior se conserva en el historial.
-                </Text>
+          {/* Sección: Subir nueva versión (Sí cambia versión) */}
+          <Card size="small" style={{ borderColor: "#52c41a" }}>
+            <Space direction="vertical" style={{ width: "100%" }}>
+              <Text strong style={{ color: "#52c41a" }}>
+                <UploadOutlined /> 2. Subir nueva versión del documento
+              </Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                Esta acción crea una NUEVA VERSIÓN (v
+                {editingDocument?.numero_version
+                  ? editingDocument.numero_version + 1
+                  : "N"}
+                ). El archivo anterior se conserva en el historial.
+              </Text>
 
-                <Form.Item
-                    name="file"
-                    label="Nuevo archivo PDF"
-                    tooltip="Solo archivos PDF. Si no sube un archivo, no se creará una nueva versión."
+              <Form.Item
+                name="file"
+                label="Nuevo archivo PDF"
+                tooltip="Solo archivos PDF. Si no sube un archivo, no se creará una nueva versión."
+              >
+                <Upload.Dragger
+                  accept=".pdf"
+                  maxCount={1}
+                  beforeUpload={() => false}
+                  disabled={loading}
                 >
-                    <Upload.Dragger
-                        accept=".pdf"
-                        maxCount={1}
-                        beforeUpload={() => false}
-                        disabled={loading}
-                    >
-                        <p className="ant-upload-drag-icon">
-                            <UploadOutlined />
-                        </p>
-                        <p className="ant-upload-text">
-                            Haga clic o arrastre el nuevo archivo PDF aquí
-                        </p>
-                        <p className="ant-upload-hint">
-                            Opcional: Solo si desea crear una nueva versión
-                        </p>
-                    </Upload.Dragger>
-                </Form.Item>
+                  <p className="ant-upload-drag-icon">
+                    <UploadOutlined />
+                  </p>
+                  <p className="ant-upload-text">
+                    Haga clic o arrastre el nuevo archivo PDF aquí
+                  </p>
+                  <p className="ant-upload-hint">
+                    Opcional: Solo si desea crear una nueva versión
+                  </p>
+                </Upload.Dragger>
+              </Form.Item>
 
-                <Button 
-                    type="primary" 
-                    icon={<UploadOutlined />}
-                    onClick={() => handleUploadNewVersionWithData()}
-                    loading={loading}
-                    style={{ alignSelf: 'flex-start' }}
-                >
-                    Subir Nueva Versión
-                </Button>
+              <Button
+                type="primary"
+                icon={<UploadOutlined />}
+                onClick={() => handleUploadNewVersionWithData()}
+                loading={loading}
+                style={{ alignSelf: "flex-start" }}
+              >
+                Subir Nueva Versión
+              </Button>
             </Space>
-        </Card>
+          </Card>
 
-        <Divider />
+          <Divider />
 
-        <Form.Item>
+          <Form.Item>
             <Space>
-                <Button onClick={closeUploadVersionModal} disabled={loading}>
-                    Cancelar
-                </Button>
+              <Button onClick={closeUploadVersionModal} disabled={loading}>
+                Cancelar
+              </Button>
             </Space>
-        </Form.Item>
-    </Form>
-</Modal>
+          </Form.Item>
+        </Form>
+      </Modal>
 
       {/* Modal: Visor PDF y firma */}
       <Modal
@@ -1353,7 +1490,7 @@ const canUploadVersion  =
           pagination={false}
         />
       </Modal>
-{/*}
+      {/*}
       <Modal
         title="Subir Nueva Versión"
         open={modals.uploadVersion}
@@ -1425,19 +1562,32 @@ const canUploadVersion  =
         open={modals.deleteConfirm}
         onCancel={() => closeModal("deleteConfirm")}
         footer={[
-          <Button key="cancel" onClick={() => closeModal("deleteConfirm")} disabled={loading}>
+          <Button
+            key="cancel"
+            onClick={() => closeModal("deleteConfirm")}
+            disabled={loading}
+          >
             Cancelar
           </Button>,
-          <Button key="delete" type="primary" danger onClick={handleDeleteDocument} loading={loading}>
+          <Button
+            key="delete"
+            type="primary"
+            danger
+            onClick={handleDeleteDocument}
+            loading={loading}
+          >
             Eliminar
           </Button>,
         ]}
         destroyOnClose
       >
         <p>¿Estás seguro de que deseas eliminar el documento?</p>
-        <p><strong>{documentToDelete?.nombre_documento}</strong></p>
-        <p style={{ color: '#ff4d4f', marginTop: 16 }}>
-          ⚠️ Esta acción no se puede deshacer. El documento será marcado como eliminado y no estará visible en la lista.
+        <p>
+          <strong>{documentToDelete?.nombre_documento}</strong>
+        </p>
+        <p style={{ color: "#ff4d4f", marginTop: 16 }}>
+          ⚠️ Esta acción no se puede deshacer. El documento será marcado como
+          eliminado y no estará visible en la lista.
         </p>
       </Modal>
     </div>

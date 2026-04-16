@@ -6,7 +6,9 @@ const {
   getProgramByIdController,
   createProgramController,
   updateProgramController,
-  deleteProgramController
+  deleteProgramController,
+  getProgramLideres, // NEW
+  getProgramClientes // NEW
 } = require('../controllers/programController');
 const { handleValidationErrors } = require('../middlewares/validationMiddleware');
 const authMiddleware = require('../middlewares/authMiddleware');
@@ -72,6 +74,13 @@ router.get('/',
   query('sortOrder').optional().isIn(['ASC', 'DESC']).withMessage('Orden debe ser ASC o DESC'),
   handleValidationErrors,
   getAllPrograms
+);
+
+// NEW: Rutas para obtener líderes y clientes
+router.get('/:id/lideres',
+  param('id').isInt({ min: 1 }).withMessage('ID debe ser un número válido'),
+  handleValidationErrors,
+  getProgramLideres
 );
 
 router.get('/:id',

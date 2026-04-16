@@ -500,3 +500,64 @@
     font-size: 13px;
   }
 }
+
+/* NEW: Estilos para líderes y clientes en la tarjeta */
+.portfolio-lideres,
+.portfolio-clientes {
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.user-list {
+  display: inline;
+  word-wrap: break-word;
+}
+
+.user-tag {
+  display: inline-block;
+  margin: 2px 0;
+}
+
+.lider-tag {
+  color: #135fa7;
+  font-weight: 500;
+}
+
+.cliente-tag {
+  color: #286907;
+  font-weight: 500;
+}
+
+/* Mejora para la visualización en cards */
+.card-content {
+  min-height: 180px;
+}
+
+.portfolio-description {
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: #666;
+  line-height: 1.4;
+  max-height: 60px;
+  overflow-y: auto;
+}
+
+.portfolio-date,
+.portfolio-admin,
+.portfolio-type,
+.portfolio-lideres,
+.portfolio-clientes {
+  margin: 6px 0;
+  font-size: 12px;
+  color: #333;
+}
+
+.portfolio-date strong,
+.portfolio-admin strong,
+.portfolio-type strong,
+.portfolio-lideres strong,
+.portfolio-clientes strong {
+  color: #000;
+  font-weight: 600;
+}

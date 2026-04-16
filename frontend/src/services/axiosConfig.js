@@ -13,12 +13,29 @@ const axiosInstance = axios.create({  // ✅ Crear la instancia
 axiosInstance.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
-    if (token && token !== 'undefined' && token !== 'null') {
+
+    // 🔥 Rutas públicas donde NO se debe enviar token
+    const publicRoutes = [
+      '/auth/login',
+      '/auth/register',
+      '/auth/forgot-password',
+      '/auth/reset-password',
+      '/auth/verify-email',
+      '/auth/send-verification-code',
+      '/auth/resend-verification'
+    ];
+
+    const isPublicRoute = publicRoutes.some(route =>
+      config.url.includes(route)
+    );
+
+    if (token && token !== 'undefined' && token !== 'null' && !isPublicRoute) {
       config.headers.Authorization = `Bearer ${token}`;
       console.log('🔐 Token agregado a:', config.url);
     } else {
-      console.warn('⚠️ No hay token disponible para:', config.url);
+      console.warn('⚠️ No se envía token a:', config.url);
     }
+
     return config;
   },
   (error) => Promise.reject(error)
